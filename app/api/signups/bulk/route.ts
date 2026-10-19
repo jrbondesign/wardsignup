@@ -11,6 +11,7 @@ import { sendLeaderSignupNotification, type LeaderCampaignEmailFields } from "@/
 import { publicSiteOriginAndBrandForCampaign } from "@/lib/brand";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { analyticsContextForCampaign } from "@/lib/analytics-context";
+import { persistSignupAttribution, sanitizeSignupAttribution } from "@/lib/signup-attribution";
 import { syncCampaignCalendar } from "@/lib/google-calendar-sync";
 import { isGcalSyncFeatureEnabled } from "@/lib/gcal-feature";
 import { SIGNUP_TIMEOUT_MESSAGE, SupabaseTimeoutError, withSupabaseTimeout } from "@/lib/supabase-timeout";
@@ -221,6 +222,9 @@ export async function POST(request: Request) {
         console.error("Bulk signup note save:", e);
       }
     }
+
+    // First-touch attribution (PR #69) on every successful row.
+    await persistSignupAttribution(admin, "signups", successfulSignupIds, sanitizeSignupAttribution(body));
 
     // One combined confirmation email covering every slot (+ one leader
     // notification per batch when the campaign has an assigned leader).
