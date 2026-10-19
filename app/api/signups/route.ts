@@ -11,7 +11,6 @@ import { sendLeaderSignupNotification, type LeaderCampaignEmailFields } from "@/
 import { publicSiteOriginAndBrandForCampaign } from "@/lib/brand";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { orgIdForCampaign } from "@/lib/analytics-context";
-import { persistSignupAttribution, sanitizeSignupAttribution } from "@/lib/signup-attribution";
 import { syncCampaignCalendar } from "@/lib/google-calendar-sync";
 import { isGcalSyncFeatureEnabled } from "@/lib/gcal-feature";
 import { SIGNUP_TIMEOUT_MESSAGE, SupabaseTimeoutError, withSupabaseTimeout } from "@/lib/supabase-timeout";
@@ -163,14 +162,6 @@ export async function POST(request: Request) {
         }
       }
     }
-
-    // First-touch attribution (PR #69): the body carried it but it was never saved.
-    await persistSignupAttribution(
-      admin,
-      "signups",
-      [(data as Record<string, unknown>).id as string | undefined],
-      sanitizeSignupAttribution(body),
-    );
 
     const emailTrim =
       typeof member_email === "string" ? member_email.trim() : "";
