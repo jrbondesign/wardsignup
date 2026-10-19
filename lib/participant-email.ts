@@ -133,7 +133,7 @@ export async function sendParticipantSignupConfirmation(params: {
     rsvpEventEndDate(params.campaign.event_type, params.campaign.event_end_date),
   );
   const successPageUrl = params.cancelToken
-    ? `${siteOrigin}/signup-success/${params.cancelToken}`
+    ? participantManageLink(`${siteOrigin}/signup-success/${params.cancelToken}`, "confirmation")
     : null;
   const calendarBlock = googleCalUrl
     ? `
@@ -233,7 +233,7 @@ export async function sendParticipantReminderEmail(params: {
     rsvpEventEndDate(params.campaign.event_type, params.campaign.event_end_date),
   );
   const successPageUrl = params.cancelToken
-    ? `${siteOrigin}/signup-success/${params.cancelToken}`
+    ? participantManageLink(`${siteOrigin}/signup-success/${params.cancelToken}`, "reminder")
     : null;
   const calendarBlock = googleCalUrl
     ? `
