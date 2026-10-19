@@ -8,7 +8,7 @@ import {
 import Navigation from "@/components/Navigation";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import Link from "next/link";
-import { isCoverImageEnabledForOrg } from "@/lib/cover-image-feature";
+import { useOrgFeatures } from "@/lib/use-org-features";
 import { COVER_SIZE_HINT, coverObjectPosition } from "@/lib/cover-position";
 import EventDatesPicker from "@/components/create/EventDatesPicker";
 import TimeInput, { TimeRangeRow, TimeTextLabel } from "@/components/TimeInput";
@@ -52,6 +52,7 @@ export default function EditItemsEvent({ ctx }: { ctx: EditEventCtx }) {
     setItemsEventStartTime,
     setItemsList,
   } = ctx;
+  const coverImagesEnabled = useOrgFeatures(organizationId).coverImages;
 
   const approxMemoryRef = useRef<ApproximateTimeMemory>({ ...EMPTY_APPROXIMATE_TIME_MEMORY });
   const [approxNote, setApproxNote] = useState("");
@@ -83,7 +84,7 @@ export default function EditItemsEvent({ ctx }: { ctx: EditEventCtx }) {
           {/* Event details */}
           <div className="bg-white rounded-2xl shadow-[0_4px_24px_rgba(8,100,126,0.08)] overflow-hidden mb-4">
             <div className="p-4 md:p-8">
-              {isCoverImageEnabledForOrg(organizationId) && (
+              {coverImagesEnabled && (
               <div className="relative">
                 <label className="cursor-pointer group block">
                   <div className="w-full aspect-[2/1] relative overflow-hidden bg-[#F4FAFB] flex items-center justify-center">
