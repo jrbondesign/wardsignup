@@ -4,6 +4,7 @@ import { revalidateEventPage } from "@/lib/event-page-cache";
 import { createClient } from "@supabase/supabase-js";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { orgIdForCampaign } from "@/lib/analytics-context";
+import { persistSignupAttribution, sanitizeSignupAttribution } from "@/lib/signup-attribution";
 import { getClientIp } from "@/lib/request-ip";
 import { CUSTOM_ITEMS_DISABLED_MESSAGE } from "@/lib/public-event-page";
 import { verifyTurnstile, turnstileRejectionMessage } from "@/lib/turnstile";
@@ -147,6 +148,16 @@ export async function POST(request: Request) {
 
     const payload = { signup: data };
     if (storeKey) await store.set(storeKey, payload);
+
+    // First-touch attribution (PR #69). Needs migration
+    // 20261018120000_item_signup_attribution.sql; until it's applied the update
+    // fails, is logged, and the signup still succeeds.
+    await persistSignupAttribution(
+      admin,
+      "item_signups",
+      [((Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null)?.id as string | undefined],
+      sanitizeSignupAttribution(body),
+    );
 
     // Assigned-leader notification (fire-and-forget; never fails the signup).
     if (serviceKey && supabaseUrl) {
