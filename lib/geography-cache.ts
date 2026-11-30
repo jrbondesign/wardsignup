@@ -6,6 +6,7 @@ import {
   GEOGRAPHY_SNAPSHOT,
   toGeographyResponse,
   type GeographyCity,
+  type GeographyTotals,
 } from "@/lib/geography-snapshot";
 
 /** Daily cadence: cron refreshes once per Phoenix day (8 AM Arizona). */
@@ -176,7 +177,11 @@ export function buildGeographyQuery(excludeCampaignIds: string[]): string {
  * refresh on one request while the other still serves the CDN/DB row is how
  * the homepage and founder maps drift apart.
  */
-export async function fetchLiveGeographyFromPostHog(): Promise<GeographyCity[] | null> {
+export async function fetchLiveGeographyFromPostHog(): Promise<{
+  cities: GeographyCity[];
+  /** Every city and person before the marker LIMIT; null if the query did not return them. */
+  totals: GeographyTotals | null;
+} | null> {
   const apiKey = process.env.POSTHOG_PERSONAL_API_KEY?.trim();
   if (!apiKey) return null;
   const query = buildGeographyQuery(await getTestCampaignIds());
@@ -212,19 +217,29 @@ export async function fetchLiveGeographyFromPostHog(): Promise<GeographyCity[] |
   }
 
   const data = await response.json();
-  return (data.results || []).map((row: (string | number)[]) => ({
+  const rows = (data.results || []) as (string | number)[][];
+  const cities = rows.map((row) => ({
     city: String(row[0] || ""),
     country: String(row[1] || ""),
     latitude: Number(row[2]) || 0,
     longitude: Number(row[3]) || 0,
     userCount: Number(row[4]) || 0,
   }));
+  const first = rows[0];
+  const totalCities = Number(first?.[5]);
+  const totalUsers = Number(first?.[6]);
+  const totals =
+    first && Number.isInteger(totalCities) && Number.isInteger(totalUsers)
+      ? { totalCities, totalUsers }
+      : null;
+  return { cities, totals };
 }
 
 export async function readGeographyCache(): Promise<{
   cities: GeographyCity[];
   refreshedAt: string;
   source: string;
+  totals: GeographyTotals | null;
 } | null> {
   if (!hasServiceRole()) return null;
   const controller = new AbortController();
@@ -233,7 +248,7 @@ export async function readGeographyCache(): Promise<{
     const admin = createServiceRoleClient();
     const pending = admin
       .from("geography_snapshot_cache" as never)
-      .select("cities, refreshed_at, source, total_cities")
+      .select("cities, refreshed_at, source, total_cities, total_users")
       .eq("id", CACHE_ROW_ID)
       .abortSignal(controller.signal)
       .maybeSingle();
@@ -261,6 +276,7 @@ export async function readGeographyCache(): Promise<{
       refreshed_at: string;
       source: string;
       total_cities: number;
+      total_users?: number;
     } | null;
     if (!row || !Array.isArray(row.cities) || row.cities.length === 0) {
       return null;
@@ -269,6 +285,10 @@ export async function readGeographyCache(): Promise<{
       cities: row.cities,
       refreshedAt: row.refreshed_at,
       source: row.source,
+      totals:
+        typeof row.total_cities === "number" && typeof row.total_users === "number"
+          ? { totalCities: row.total_cities, totalUsers: row.total_users }
+          : null,
     };
   } catch (err) {
     console.warn("geography cache read failed:", err);
@@ -280,12 +300,13 @@ export async function readGeographyCache(): Promise<{
 
 export async function writeGeographyCache(
   cities: GeographyCity[],
+  totals?: GeographyTotals | null,
 ): Promise<{ ok: true; payload: GeographyPayload } | { ok: false; error: string }> {
   if (!hasServiceRole()) {
     return { ok: false, error: "Service role not configured" };
   }
 
-  const normalized = toGeographyResponse(cities, "cache");
+  const normalized = toGeographyResponse(cities, "cache", totals);
   const refreshedAt = new Date().toISOString();
 
   try {
@@ -319,7 +340,7 @@ export async function writeGeographyCache(
     const confirmed = await readGeographyCache();
     if (confirmed && confirmed.cities.length > 0) {
       rememberLastGoodGeography({
-        ...toGeographyResponse(confirmed.cities, "cache"),
+        ...toGeographyResponse(confirmed.cities, "cache", confirmed.totals),
         refreshedAt: confirmed.refreshedAt,
       });
       revalidatePublicGeography();
@@ -352,7 +373,7 @@ export async function resolveGeographyPayload(): Promise<GeographyPayload> {
   const cached = await readGeographyCache();
   if (cached) {
     const payload: GeographyPayload = {
-      ...toGeographyResponse(cached.cities, "cache"),
+      ...toGeographyResponse(cached.cities, "cache", cached.totals),
       refreshedAt: cached.refreshedAt,
     };
     rememberLastGoodGeography(payload);
@@ -387,11 +408,11 @@ export async function refreshGeographyCacheFromPostHog(): Promise<{
         : "missing_posthog_personal_api_key",
     };
   }
-  if (live.length === 0) {
+  if (live.cities.length === 0) {
     return { refreshed: false, reason: "empty_result" };
   }
 
-  const written = await writeGeographyCache(live);
+  const written = await writeGeographyCache(live.cities, live.totals);
   if (!written.ok) {
     return { refreshed: false, reason: written.error };
   }
