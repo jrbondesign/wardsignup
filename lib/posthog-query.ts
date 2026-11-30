@@ -1,5 +1,6 @@
 import { TEAM_EMAIL_HOGQL_REGEX } from "@/lib/team-accounts";
 import { excludedDistinctIdsSql } from "@/lib/tracking-gaps";
+import { notScannerPersonSql } from "@/lib/bot-traffic";
 
 /**
  * Read-side PostHog access (HogQL) using a personal API key with query:read scope.
@@ -125,8 +126,10 @@ export async function posthogCoreWeekly(opts: {
   const since = opts.sinceIso.replace(/[^0-9T:.\-Z]/g, "").slice(0, 19).replace("T", " ");
   const team = coreTeamFilterSql(opts.teamSheetIds, opts.extraTeamEmails ?? []);
   const week = `toString(toStartOfWeek(toTimeZone(timestamp, 'America/Phoenix'), 1))`;
+  // Visitors leave out bots and email link scanners (lib/bot-traffic); every
+  // other count here is left as is.
   const countsQuery = `select ${week} as w,
-      uniqIf(person_id, event = '$pageview') as visitors,
+      uniqIf(person_id, event = '$pageview' and ${notScannerPersonSql()}) as visitors,
       countIf(event = 'signup_completed') as slot_signups,
       uniqIf(person_id, event = 'signup_completed') as people_signing_up,
       countIf(event = 'item_signup_completed') as item_signups,
