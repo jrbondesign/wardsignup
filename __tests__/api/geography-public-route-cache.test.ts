@@ -6,6 +6,8 @@ jest.mock("@/lib/geography-cache", () => ({
   ...jest.requireActual("@/lib/geography-cache"),
   resolveGeographyPayload: () => mockResolve(),
 }));
+const mockWards = jest.fn(async (): Promise<number | undefined> => undefined);
+jest.mock("@/lib/geography-wards", () => ({ readWardCount: () => mockWards() }));
 
 import { GET, dynamic } from "@/app/api/geography/public/route";
 import {
@@ -27,6 +29,7 @@ const cachePayload = {
 
 beforeEach(() => {
   mockResolve.mockReset();
+  mockWards.mockReset().mockResolvedValue(undefined);
   clearLastGoodGeography();
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -85,5 +88,23 @@ describe("GET /api/geography/public cache headers", () => {
     const res = await GET();
     expectCdnHeaders(res, "private, no-store");
     expect((await res.json()).source).toBe("snapshot");
+  });
+});
+
+describe("GET /api/geography/public ward count", () => {
+  it("adds totalWards to the cached payload when the ward row exists", async () => {
+    mockResolve.mockResolvedValue(cachePayload);
+    mockWards.mockResolvedValue(82);
+    const res = await GET();
+    const body = await res.json();
+    expect(body.totalWards).toBe(82);
+    expect(body.totalCities).toBe(1);
+    expect(res.headers.get("CDN-Cache-Control")).toBe(GEOGRAPHY_PUBLIC_CACHE_CONTROL);
+  });
+
+  it("leaves totalWards out before the first ward refresh", async () => {
+    mockResolve.mockResolvedValue(cachePayload);
+    const body = await (await GET()).json();
+    expect(body).not.toHaveProperty("totalWards");
   });
 });
