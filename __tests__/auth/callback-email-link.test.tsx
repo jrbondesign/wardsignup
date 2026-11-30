@@ -78,7 +78,10 @@ describe("/auth/callback emailed sign in link", () => {
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
     expect(JSON.parse(String(init.body))).toEqual({ token_hash: "hash-good", type: "email" });
-    expect(mockPosthog.capture).toHaveBeenCalledWith("user_signed_in", expect.anything());
+    expect(mockPosthog.capture).toHaveBeenCalledWith("user_signed_in", {
+      method: "magic_link",
+      link_type: "sign_in",
+    });
     expect(window.location.search).toBe("");
   });
 
@@ -122,5 +125,54 @@ describe("/auth/callback emailed link on a dropped connection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in to Ward Signup" }));
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/dashboard"));
     expect(fetchMock.mock.calls.filter(([u]) => u === "/auth/callback/exchange")).toHaveLength(2);
+  });
+});
+
+describe("/auth/callback user_signed_in method label", () => {
+  function signedIn() {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).startsWith("/auth/callback/exchange")) return jsonRes(200, { ok: true });
+      return jsonRes(200, { organizations: [] });
+    });
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: "a.eyJzdWIiOiJ1MyJ9.c" } },
+      error: null,
+    });
+  }
+
+  it("labels a co admin invite link as a magic link invite", async () => {
+    signedIn();
+    renderAt("token_hash=hash-invite&type=email&next=%2Forgs%2Faccept%3Ftoken%3DT1");
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to Ward Signup" }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/orgs/accept?token=T1"));
+    expect(mockPosthog.capture).toHaveBeenCalledWith("user_signed_in", {
+      method: "magic_link",
+      link_type: "invite",
+    });
+  });
+
+  it("labels a Google return (?code=) as google", async () => {
+    signedIn();
+    renderAt("code=google-pkce-code");
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/auth/callback/exchange?code=google-pkce-code");
+    expect(init.method).toBe("GET");
+    expect(mockPosthog.capture).toHaveBeenCalledWith("user_signed_in", { method: "google" });
+    expect(mockPosthog.capture).not.toHaveBeenCalledWith(
+      "user_signed_in",
+      expect.objectContaining({ method: "magic_link" }),
+    );
+  });
+
+  it("sends no user_signed_in when someone revisits with a session already", async () => {
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: "a.eyJzdWIiOiJ1NCJ9.c" } },
+      error: null,
+    });
+    fetchMock.mockResolvedValue(jsonRes(200, { organizations: [] }));
+    renderAt("");
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(mockPosthog.capture).not.toHaveBeenCalledWith("user_signed_in", expect.anything());
   });
 });
