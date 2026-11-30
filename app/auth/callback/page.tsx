@@ -7,7 +7,10 @@ import { authDebug } from "@/lib/auth-debug";
 import {
   exchangePkceClientDeduped,
   fetchAuthExchangeDeduped,
+  postEmailLinkVerifyDeduped,
 } from "@/lib/auth-exchange-dedupe";
+import { EXPIRED_LINK_MESSAGE, isExpiredOrUsedLinkError } from "@/lib/auth-link-errors";
+import { useBrand } from "@/components/BrandProvider";
 import {
   AUTH_RETURN_STORAGE_KEY,
   consumePostAuthPath,
@@ -48,7 +51,12 @@ function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const posthog = usePostHog();
+  const brand = useBrand();
   const [error, setError] = useState<string | null>(null);
+  // Emailed links wait here until a person presses the button; see confirmEmailLinkRef.
+  const [awaitingConfirm, setAwaitingConfirm] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const confirmEmailLinkRef = useRef<(() => Promise<void>) | null>(null);
   const welcomeFiredForSubRef = useRef<string | null>(null);
   const handleCallbackRunRef = useRef(false);
   const capturedNextRef = useRef<string | null>(null);
@@ -161,9 +169,7 @@ function AuthCallbackContent() {
       if (errorParam) {
         authDebug("callback error param", { error: errorParam, errorCode });
         if (errorCode === "otp_expired") {
-          setError(
-            "This magic link has expired. Please request a new one and click it immediately.",
-          );
+          setError(EXPIRED_LINK_MESSAGE);
           return;
         }
         setError(errorDescription || "Authentication failed. Please try again.");
@@ -200,20 +206,13 @@ function AuthCallbackContent() {
         return;
       }
 
-      if (code || (token_hash && type)) {
-        authDebug("server-side auth exchange (PKCE / magic link)", {
-          hasCode: Boolean(code),
-          hasOtp: Boolean(token_hash && type),
-        });
-
-        const dedupe = exchangeDedupeKey(code, token_hash);
-        if (!dedupe) {
-          setError("Sign in incomplete. Please try again.");
-          return;
-        }
-
-        const exchangeResult = await fetchAuthExchangeDeduped(window.location.search, dedupe);
-
+      // Finishes sign in once the server has set the session cookies, or
+      // recovers a session another tab or effect run already created.
+      const finishExchange = async (exchangeResult: {
+        ok: boolean;
+        message?: string;
+        code?: string;
+      }) => {
         if (!exchangeResult.ok) {
           if (code) {
             authDebug("server exchange failed; trying client PKCE exchange", {
@@ -221,7 +220,7 @@ function AuthCallbackContent() {
             });
             const clientPkce = await exchangePkceClientDeduped(code);
             if (clientPkce.ok && clientPkce.accessToken) {
-              // goToAfterAuth strips sensitive params at :120
+              // goToAfterAuth strips sensitive params
               void goToAfterAuth(clientPkce.accessToken);
               return;
             }
@@ -237,11 +236,21 @@ function AuthCallbackContent() {
             return;
           }
           console.error("Auth exchange error:", exchangeResult.message);
+          if (
+            !code &&
+            isExpiredOrUsedLinkError({
+              code: exchangeResult.code,
+              message: exchangeResult.message,
+            })
+          ) {
+            setError(EXPIRED_LINK_MESSAGE);
+            return;
+          }
           setError(`Failed to sign in: ${exchangeResult.message ?? "Please try again."}`);
           return;
         }
 
-        // goToAfterAuth strips sensitive params at :120
+        // goToAfterAuth strips sensitive params
 
         const supabase = createClientComponentClient();
         const {
@@ -261,6 +270,29 @@ function AuthCallbackContent() {
         }
 
         setError("Sign in incomplete. Please try again.");
+      };
+
+      if (code) {
+        authDebug("server-side auth exchange (PKCE)", { hasCode: true });
+        const exchangeResult = await fetchAuthExchangeDeduped(
+          window.location.search,
+          exchangeDedupeKey(code, null)!,
+        );
+        await finishExchange(exchangeResult);
+        return;
+      }
+
+      if (token_hash && type) {
+        // Emailed sign in link. Outlook Safe Links, Defender and other
+        // scanners open (and render) every link in an email; spending the one
+        // time token on page load would sign the scanner in and leave the
+        // person with an expired link. Wait for a real button press instead.
+        authDebug("email link: waiting for confirm", { hasOtp: true });
+        confirmEmailLinkRef.current = async () => {
+          const exchangeResult = await postEmailLinkVerifyDeduped(token_hash, type);
+          await finishExchange(exchangeResult);
+        };
+        setAwaitingConfirm(true);
         return;
       }
 
@@ -317,6 +349,36 @@ function AuthCallbackContent() {
           >
             Try Again
           </a>
+        </div>
+      </main>
+    );
+  }
+
+  if (awaitingConfirm) {
+    const onConfirm = () => {
+      const confirm = confirmEmailLinkRef.current;
+      if (!confirm || confirming) return;
+      // Stays disabled on success (navigation follows) and on a link error
+      // (the error view replaces this one). Only a network failure, which
+      // leaves the token unspent, re enables the button for another try.
+      setConfirming(true);
+      void confirm().catch(() => setConfirming(false));
+    };
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center p-8 bg-[#F4FAFB]">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-[0_4px_24px_rgba(8,100,126,0.10)] p-10 text-center">
+          <h1 className="font-serif text-[22px] text-[#0D2B35] mb-3">Finish signing in</h1>
+          <p className="text-[15px] text-[#5A8399] mb-7 leading-relaxed">
+            Press the button below to continue.
+          </p>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={confirming}
+            className="inline-block text-base font-semibold px-6 py-3 rounded-xl text-white bg-gradient-to-br from-[#22C8D8] via-[#0E96B0] to-[#08647E] shadow-[0_6px_20px_rgba(14,150,176,0.38)] hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+          >
+            {confirming ? "Signing you in…" : `Sign in to ${brand.shortName}`}
+          </button>
         </div>
       </main>
     );
