@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth-exchange-dedupe";
 import { EXPIRED_LINK_MESSAGE, isExpiredOrUsedLinkError } from "@/lib/auth-link-errors";
 import { useBrand } from "@/components/BrandProvider";
+import { signInEventProps } from "@/lib/auth-sign-in-method";
 import {
   AUTH_RETURN_STORAGE_KEY,
   consumePostAuthPath,
@@ -108,6 +109,13 @@ function AuthCallbackContent() {
       capturedNextRef.current = safeReturnPath(searchParams.get("next"));
     }
     const savedNext = capturedNextRef.current;
+    // Read once at mount: goToAfterAuth strips the URL before it captures.
+    const signInProps = signInEventProps({
+      code: searchParams.get("code"),
+      tokenHash: searchParams.get("token_hash"),
+      hasHashTokens: new URLSearchParams(window.location.hash.slice(1)).has("access_token"),
+      next: savedNext,
+    });
 
     const resolveDestination = async (accessToken: string, fallback: string): Promise<string> => {
       // Multi-org users with no saved selection get the chooser inserted before their
@@ -141,7 +149,7 @@ function AuthCallbackContent() {
         sendWelcomeEmail(accessToken);
         const sub = jwtSub(accessToken);
         if (sub) posthog?.identify(sub);
-        posthog?.capture("user_signed_in", { method: searchParams.get("code") ? "magic_link" : "google" });
+        if (signInProps) posthog?.capture("user_signed_in", signInProps);
       }
       const fallback = (() => {
         if (savedNext) {
