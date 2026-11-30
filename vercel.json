@@ -12,6 +12,10 @@
       "schedule": "0 15 * * *"
     },
     {
+      "path": "/api/cron/geography-wards",
+      "schedule": "20 * * * *"
+    },
+    {
       "path": "/api/cron/email-queue",
       "schedule": "7 * * * *"
     },

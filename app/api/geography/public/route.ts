@@ -7,6 +7,7 @@ import {
   getLastGoodGeography,
   resolveGeographyPayload,
 } from "@/lib/geography-cache";
+import { readWardCount } from "@/lib/geography-wards";
 
 export const maxDuration = 60;
 /**
@@ -23,7 +24,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Public geography endpoint for the homepage and founder metrics maps.
- * Returns ONLY city-level aggregates (city, country, lat, lng, userCount).
+ * Returns ONLY city-level aggregates (city, country, lat, lng, userCount),
+ * plus totalWards (a count) once the geography wards cron has stored one.
  * No PII, emails, names, or person identifiers are ever exposed.
  *
  * Data sources (in preference order):
@@ -43,7 +45,11 @@ function fallbackGeographyHeaders() {
 
 export async function GET() {
   try {
-    const payload = await resolveGeographyPayload();
+    const [geo, totalWards] = await Promise.all([
+      resolveGeographyPayload(),
+      readWardCount(),
+    ]);
+    const payload = totalWards === undefined ? geo : { ...geo, totalWards };
     // Last-good is also source "cache". Only the baked snapshot (or an empty
     // list) uses the non-cacheable fallback headers, so the CDN will not
     // replace a good copy with the September-style stale counts.
