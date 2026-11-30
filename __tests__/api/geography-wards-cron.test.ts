@@ -5,6 +5,10 @@ const mockClaim = jest.fn();
 const mockRefresh = jest.fn();
 jest.mock("@/lib/rate-limit", () => ({ claimCronRun: (...a: unknown[]) => mockClaim(...a) }));
 jest.mock("@/lib/geography-wards", () => ({ refreshWardCount: () => mockRefresh() }));
+const mockCityRefresh = jest.fn();
+jest.mock("@/lib/geography-cache", () => ({
+  refreshGeographyCacheFromPostHog: () => mockCityRefresh(),
+}));
 jest.mock("@/lib/posthog-server", () => ({ captureServerException: jest.fn() }));
 
 import { GET } from "@/app/api/cron/geography-wards/route";
@@ -18,12 +22,33 @@ describe("geography-wards cron", () => {
   beforeEach(() => {
     process.env.CRON_SECRET = "s3cret";
     mockClaim.mockReset().mockResolvedValue({ claimed: true });
+    mockCityRefresh.mockReset().mockResolvedValue({ refreshed: true, totalCities: 1, totalUsers: 1 });
     mockRefresh.mockReset().mockResolvedValue({
       refreshed: true,
       result: { totalWards: 12, sheets: 20, organizations: 14, mergedByWardName: 2 },
     });
   });
   afterEach(() => jest.useRealTimers());
+
+  it("reruns the city refresh exactly once so the uncapped totals land without waiting a day", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-30T21:20:00Z"), doNotFake: ["nextTick", "setImmediate"] });
+    mockCityRefresh.mockReset().mockResolvedValue({ refreshed: true, totalCities: 202, totalUsers: 1015 });
+    mockClaim.mockImplementation(async (job: string) =>
+      job === "geography-true-totals-backfill" ? { claimed: true } : { claimed: false },
+    );
+    const first = await (await GET(req())).json();
+    expect(mockClaim).toHaveBeenCalledWith(
+      "geography-true-totals-backfill",
+      new Date("2026-11-30T07:00:00.000Z"),
+    );
+    expect(mockCityRefresh).toHaveBeenCalledTimes(1);
+    expect(first).toMatchObject({ cityTotalsBackfill: { ran: true, refreshed: true, totalCities: 202 } });
+
+    mockClaim.mockResolvedValue({ claimed: false });
+    const second = await (await GET(req())).json();
+    expect(mockCityRefresh).toHaveBeenCalledTimes(1);
+    expect(second.cityTotalsBackfill).toBeUndefined();
+  });
 
   it("is scheduled hourly", () => {
     expect(vercel.crons).toContainEqual({ path: "/api/cron/geography-wards", schedule: "20 * * * *" });

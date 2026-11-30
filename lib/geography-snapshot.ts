@@ -222,13 +222,29 @@ export const GEOGRAPHY_DATACENTER_CITIES = new Set([
   "Slough",
 ]);
 
+/**
+ * Most markers the map payload carries (largest cities first). Only bounds the
+ * marker list; the city and people totals come from the query's window
+ * columns, which count every city before this LIMIT.
+ */
+export const GEOGRAPHY_MARKER_LIMIT = 200;
+
+/** True totals across all cities, when the source knows them. */
+export interface GeographyTotals {
+  totalCities: number;
+  totalUsers: number;
+}
+
 export const GEOGRAPHY_HOGQL = `
 SELECT
   city,
   country,
   avg(latitude) AS latitude,
   avg(longitude) AS longitude,
-  count() AS user_count
+  count() AS user_count,
+  -- True totals across every city, computed before LIMIT caps the marker list.
+  count() OVER () AS total_cities,
+  sum(count()) OVER () AS total_users
 FROM (
   SELECT
     person_id,
@@ -256,13 +272,15 @@ WHERE city NOT IN (
   'Des Moines', 'The Dalles', 'Reston', 'Herndon', 'Secaucus', 'Slough'
 )
 GROUP BY city, country
+HAVING latitude != 0 AND longitude != 0
 ORDER BY user_count DESC
-LIMIT 200
+LIMIT ${GEOGRAPHY_MARKER_LIMIT}
 `;
 
 export function toGeographyResponse(
   cities: GeographyCity[],
   source: "live" | "snapshot" | "cache",
+  totals?: GeographyTotals | null,
 ) {
   const filtered = cities.filter(
     (c) =>
@@ -274,10 +292,21 @@ export function toGeographyResponse(
       c.longitude !== 0 &&
       c.userCount > 0,
   );
+  const markerUsers = filtered.reduce((sum, c) => sum + c.userCount, 0);
+  // Totals from the full query win, but never below what the markers alone
+  // show (an old row, or a bad value, falls back to the marker sums).
+  const totalCities =
+    totals && Number.isInteger(totals.totalCities) && totals.totalCities >= filtered.length
+      ? totals.totalCities
+      : filtered.length;
+  const totalUsers =
+    totals && Number.isInteger(totals.totalUsers) && totals.totalUsers >= markerUsers
+      ? totals.totalUsers
+      : markerUsers;
   return {
     cities: filtered,
-    totalCities: filtered.length,
-    totalUsers: filtered.reduce((sum, c) => sum + c.userCount, 0),
+    totalCities,
+    totalUsers,
     source,
     generatedAt:
       source === "snapshot"
