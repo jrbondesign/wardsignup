@@ -173,6 +173,53 @@ export function buildPreset(key: TemplateKey): PresetResult {
         ui: {},
       };
 
+    case "cannery-assignment":
+      return {
+        patch: {
+          ...base,
+          eventType: "spots",
+          allowGuests: false,
+          spotsDateMode: "range",
+          spotsWeekdays: [6], // Saturdays
+          spotsStartTime: "08:00",
+          spotsEndTime: "12:00",
+          spotsAutoSplit: false,
+          spotsCapacity: 6,
+        },
+        ui: {},
+      };
+
+    case "temple-cleaning":
+      return {
+        patch: {
+          ...base,
+          eventType: "spots",
+          allowGuests: false,
+          spotsDateMode: "specific",
+          spotsPickedDates: [],
+          spotsSlots: [],
+          spotsAutoSplit: false,
+          spotsCapacity: 10,
+        },
+        ui: {},
+      };
+
+    case "meals-for-a-family":
+      return {
+        patch: {
+          ...base,
+          eventType: "spots",
+          allowGuests: false,
+          spotsDateMode: "range",
+          spotsWeekdays: [0, 1, 2, 3, 4, 5, 6], // every day
+          spotsStartTime: "17:00",
+          spotsEndTime: "18:00",
+          spotsAutoSplit: false,
+          spotsCapacity: 1,
+        },
+        ui: {},
+      };
+
     // ── Bring or Do (items) ──────────────────────────────────────────────
     case "ward-potluck":
     case "service-project":
