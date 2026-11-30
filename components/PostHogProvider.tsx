@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { initAttributionTracking } from "@/lib/attribution";
 import { scrubExceptionEvent } from "@/lib/pii-scrub";
 import { isDemoAnalyticsPath } from "@/lib/posthog-client";
+import { isThirdPartyNoiseException } from "@/lib/posthog-exception-noise";
 import { maskReplayNetworkRequest, scrubAuthParamsFromEvent } from "@/lib/posthog-url-scrub";
 
 if (typeof window !== "undefined") {
@@ -32,6 +33,8 @@ if (typeof window !== "undefined") {
     // before they leave the browser (same rules as the server side). Then strip
     // sign in secrets (token_hash, code, ...) from URLs on every event.
     before_send: (event) => {
+      // Outlook Safe Links scanner rejections, not our code (see the helper).
+      if (isThirdPartyNoiseException(event)) return null;
       const scrubbed = scrubAuthParamsFromEvent(scrubExceptionEvent(event));
       if (!scrubbed) return null;
       const url =

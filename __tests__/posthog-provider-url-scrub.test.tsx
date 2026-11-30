@@ -42,6 +42,36 @@ describe("PostHogProvider auth URL scrub wiring", () => {
     expect(out?.properties.token).toBe("phc_testProjectKey123");
   });
 
+  it("before_send drops the Outlook Safe Links scanner rejection and keeps real exceptions", () => {
+    const noise = config.before_send({
+      event: "$exception",
+      uuid: "u",
+      properties: {
+        token: "phc_testProjectKey123",
+        $current_url: "https://x.test/",
+        $exception_list: [
+          {
+            type: "UnhandledRejection",
+            value:
+              "Non-Error promise rejection captured with value: Object Not Found Matching Id:1, MethodName:update, ParamCount:4",
+          },
+        ],
+      },
+    });
+    expect(noise).toBeNull();
+    const real = config.before_send({
+      event: "$exception",
+      uuid: "u",
+      properties: {
+        token: "phc_testProjectKey123",
+        $current_url: "https://x.test/",
+        $exception_list: [{ type: "TypeError", value: "Cannot read properties of undefined" }],
+      },
+    });
+    expect(real).not.toBeNull();
+    expect(real?.properties.token).toBe("phc_testProjectKey123");
+  });
+
   it("before_send still scrubs exceptions and drops /demo events", () => {
     const ex = config.before_send({
       event: "$exception",
