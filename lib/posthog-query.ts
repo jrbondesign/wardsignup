@@ -27,6 +27,8 @@ export async function posthogWeeklyEventCounts(
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ query: { kind: "HogQLQuery", query } }),
       cache: "no-store",
+      // Falls back to database counts when slow; keeps this call inside the route's time limit.
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       console.error("posthog query failed", res.status);

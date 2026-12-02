@@ -16,7 +16,6 @@ jest.mock("next/cache", () => {
   const calls: { keyParts: string[]; opts: { revalidate?: number; tags?: string[] } }[] = [];
   const cached = jest.fn(async (brandKey: string) => ({ cachedFor: brandKey }));
   return {
-    revalidateTag: jest.fn(),
     __calls: calls,
     __cached: cached,
     unstable_cache: (_fn: unknown, keyParts: string[], opts: { revalidate?: number; tags?: string[] }) => {
@@ -27,6 +26,7 @@ jest.mock("next/cache", () => {
 });
 
 import { GET } from "@/app/api/metrics/route";
+import { UncacheableMetricsBody } from "@/lib/uncacheable-metrics-body";
 
 const mockCreateClient = createClient as jest.MockedFunction<typeof createClient>;
 const nextCacheMock = jest.requireMock("next/cache") as {
@@ -35,7 +35,6 @@ const nextCacheMock = jest.requireMock("next/cache") as {
 };
 const mockCacheOptions = nextCacheMock.__calls;
 const mockCached = nextCacheMock.__cached;
-const mockRevalidateTag = (jest.requireMock("next/cache") as { revalidateTag: jest.Mock }).revalidateTag;
 const ADMIN_EMAIL = "bondesign@gmail.com";
 
 function asUser(email: string | null) {
@@ -61,7 +60,6 @@ describe("GET /api/metrics caching", () => {
       METRICS_ADMIN_EMAILS: ADMIN_EMAIL,
     };
     mockCached.mockClear();
-    mockRevalidateTag.mockClear();
   });
   afterEach(() => {
     process.env = env;
@@ -93,21 +91,18 @@ describe("GET /api/metrics caching", () => {
     expect(await bogus.json()).toEqual({ cachedFor: "all" });
   });
 
-  it("expires the cached body right after serving it when PostHog failed", async () => {
+  it("still serves a body whose PostHog counts failed (it is thrown past the cache, so never stored)", async () => {
     asUser(ADMIN_EMAIL);
-    mockCached.mockResolvedValueOnce({ core: { posthogAvailable: false } });
+    const body = { core: { posthogAvailable: false }, totalEvents: 3 };
+    mockCached.mockRejectedValueOnce(new UncacheableMetricsBody(body));
     const res = await get("http://wardsignup.com/api/metrics");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ core: { posthogAvailable: false } });
-    expect(mockRevalidateTag).toHaveBeenCalledTimes(1);
-    expect(mockRevalidateTag).toHaveBeenCalledWith("founder-metrics", { expire: 0 });
+    expect(await res.json()).toEqual(body);
   });
 
-  it("keeps a healthy body cached", async () => {
+  it("still turns other cache function errors into failures, not a 200", async () => {
     asUser(ADMIN_EMAIL);
-    mockCached.mockResolvedValueOnce({ core: { posthogAvailable: true } });
-    expect((await get("http://wardsignup.com/api/metrics")).status).toBe(200);
-    await get("http://wardsignup.com/api/metrics");
-    expect(mockRevalidateTag).not.toHaveBeenCalled();
+    mockCached.mockRejectedValueOnce(new Error("boom"));
+    await expect(get("http://wardsignup.com/api/metrics")).rejects.toThrow("boom");
   });
 });
