@@ -45,7 +45,9 @@ export function deriveEventPageView(ctx: LoadedEventPageCtx) {
     itemFormData,
     nudgeShownRef,
     nudgeVariant,
+    openDetails,
     posthog,
+    rememberSigner,
     router,
     selectedCalendarDate,
     selectedSessions,
@@ -108,7 +110,9 @@ export function deriveEventPageView(ctx: LoadedEventPageCtx) {
       clearStoredSignupIdempotencyKey(storageKey);
       posthog?.capture("item_signup_completed", buildFunnelProps(funnelCtx, { item_id: itemId, has_email: Boolean(itemFormData.email.trim()), quantity: itemFormData.quantity }));
       setItemSuccess(true);
-      setItemFormData({ name: "", email: "", note: "", quantity: 1 });
+      // Keep this person for the next form, with the note left behind.
+      const saved = rememberSigner({ name: itemFormData.name, email: itemFormData.email });
+      setItemFormData({ name: saved?.name ?? "", email: saved?.email ?? "", note: "", quantity: 1 });
       setExpandedItem(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
@@ -207,7 +211,8 @@ export function deriveEventPageView(ctx: LoadedEventPageCtx) {
     const markCustomSaved = () => {
       clearStoredSignupIdempotencyKey(storageKey);
       posthog?.capture("item_signup_completed", buildFunnelProps(funnelCtx, { custom: true }));
-      setCustomItem({ label: "", name: "", note: "" });
+      const saved = rememberSigner({ name: customItem.name });
+      setCustomItem({ label: "", name: saved?.name ?? "", note: "" });
     };
     const recoverIfCustomAlreadySaved = async () => {
       const page = await fetchData();
@@ -361,6 +366,9 @@ export function deriveEventPageView(ctx: LoadedEventPageCtx) {
         throw new Error(firstFailure.error);
       }
 
+      // Remember this person on this device (never the note). The next form shows them in a card.
+      rememberSigner({ name: formData.name, email: formData.email, phone: formData.phone });
+
       posthog?.capture("signup_completed", buildFunnelProps(funnelCtx, { session_count: sessionsToSignUp.length, has_email: Boolean(formData.email.trim()), has_phone: Boolean(formData.phone.trim()) }));
 
       // Redirect to dedicated success page with the primary cancel_token.
@@ -408,7 +416,10 @@ export function deriveEventPageView(ctx: LoadedEventPageCtx) {
   const handleNudgeAdd = () => {
     setNudgeOpen(false);
     captureNudge(EMAIL_NUDGE_EVENTS.add);
+    // The email field may be behind "Edit details": show it, then focus it once it is on screen.
+    openDetails();
     emailInputRef.current?.focus();
+    setTimeout(() => emailInputRef.current?.focus(), 0);
   };
   const handleNudgeSkip = () => {
     setNudgeOpen(false);

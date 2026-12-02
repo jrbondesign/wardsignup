@@ -1,10 +1,11 @@
 "use client";
 
 import { orderBySection } from "@/components/event/event-page-shared";
-import { Fragment, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { beginSubmit, finishSubmit } from "@/lib/one-submit";
 import EmailTypoHint from "@/components/EmailTypoHint";
 import SignupCaptcha from "@/components/event/SignupCaptcha";
+import RememberedSignerCard from "@/components/event/RememberedSignerCard";
 import { type EventPageView } from "@/components/event/hooks/deriveEventPageView";
 import { customItemsAllowed } from "@/lib/public-event-page";
 
@@ -19,6 +20,8 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
     event,
     eventType,
     expandedItem,
+    fieldsVisible,
+    forgetSigner,
     handleCustomItemSignup,
     handleItemSignup,
     itemCaptcha,
@@ -26,16 +29,27 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
     itemFormData,
     itemSubmitting,
     items,
+    openDetails,
     setCustomItem,
     setExpandedItem,
     setItemError,
     setItemFormData,
     showSignupsPublicly,
+    signer,
     trackEmailEntered,
     trackFormStarted,
   } = ctx;
   const itemLock = useRef(false);
   const customLock = useRef(false);
+  const itemNameRef = useRef<HTMLInputElement | null>(null);
+  const customNameRef = useRef<HTMLInputElement | null>(null);
+  // Once the name field is on screen (after "Not you?" or "Edit details") it takes focus, in the form the person tapped.
+  const [focusReq, setFocusReq] = useState<{ form: "item" | "custom" } | null>(null);
+  useEffect(() => {
+    if (focusReq) (focusReq.form === "item" ? itemNameRef : customNameRef).current?.focus();
+  }, [focusReq]);
+  const itemFieldsVisible = fieldsVisible(true);
+  const customFieldsVisible = fieldsVisible(false);
   const showCustomItems = customItemsAllowed(event);
   const showCustomList = showSignupsPublicly && customSignups.length > 0;
 
@@ -174,12 +188,34 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
                         )}
                       </div>
                     </div>
+                    {signer && (
+                      <RememberedSignerCard
+                        name={itemFormData.name.trim() || signer.name}
+                        email={itemFormData.email}
+                        showReminderLine={false}
+                        onNotYou={() => {
+                          forgetSigner();
+                          setFocusReq({ form: "item" });
+                        }}
+                        onEdit={
+                          itemFieldsVisible
+                            ? undefined
+                            : () => {
+                                openDetails();
+                                setFocusReq({ form: "item" });
+                              }
+                        }
+                      />
+                    )}
+                    {itemFieldsVisible && (
+                    <>
                     <div>
                       <label className="block text-[12px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1">
                         Your name *
                       </label>
                       <input
                         type="text"
+                        ref={itemNameRef}
                         value={itemFormData.name}
                         onChange={(e) => setItemFormData((prev) => ({ ...prev, name: e.target.value }))}
                         placeholder="First and last name"
@@ -203,6 +239,8 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
                       />
                       <EmailTypoHint email={itemFormData.email} onAccept={(fixed) => setItemFormData((prev) => ({ ...prev, email: fixed }))} />
                     </div>
+                    </>
+                    )}
                     <div>
                       <label className="block text-[12px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1">
                         Note <span className="font-normal text-[#5A8399]">(optional)</span>
@@ -282,10 +320,31 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
               disabled={customSubmitting}
             />
           </div>
+          {signer && (
+            <RememberedSignerCard
+              name={customItem.name.trim() || signer.name}
+              email=""
+              showReminderLine={false}
+              onNotYou={() => {
+                forgetSigner();
+                setFocusReq({ form: "custom" });
+              }}
+              onEdit={
+                customFieldsVisible
+                  ? undefined
+                  : () => {
+                      openDetails();
+                      setFocusReq({ form: "custom" });
+                    }
+              }
+            />
+          )}
+          {customFieldsVisible && (
           <div>
             <label className="block text-[12px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1">Your name *</label>
             <input
               type="text"
+              ref={customNameRef}
               value={customItem.name}
               onChange={(e) => setCustomItem((p) => ({ ...p, name: e.target.value }))}
               placeholder="First and last name"
@@ -293,6 +352,7 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
               disabled={customSubmitting}
             />
           </div>
+          )}
           <div>
             <label className="block text-[12px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1">Note <span className="font-normal text-[#5A8399]">(optional)</span></label>
             <input
