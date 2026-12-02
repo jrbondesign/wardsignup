@@ -100,7 +100,7 @@ export default function SignupFormModal({ ctx }: { ctx: EventPageView }) {
               placeholder="john@example.com"
               className="w-full text-sm text-[#0D2B35] px-[16px] py-[12px] border-[1.5px] border-[rgba(14,150,176,0.22)] rounded-xl outline-none transition-all focus:border-[#0E96B0] focus:shadow-[0_0_0_3px_rgba(14,150,176,0.12)] placeholder:text-[#5A8399]/70" />
             <EmailTypoHint email={formData.email} onAccept={(fixed) => setFormData({ ...formData, email: fixed })} />
-            <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />
+            {!nudgeOpen && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}
           </div>
           <div>
             <label className="block text-[13px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1.5">
@@ -138,8 +138,8 @@ export default function SignupFormModal({ ctx }: { ctx: EventPageView }) {
               Back
             </button>
             <button type="submit" disabled={submitting}
-              className="flex-1 text-sm font-semibold px-4 py-3 rounded-xl bg-gradient-to-br from-[#22C8D8] via-[#0E96B0] to-[#08647E] text-white shadow-[0_4px_14px_rgba(14,150,176,0.35)] disabled:opacity-60 hover:-translate-y-0.5 hover:shadow-[0_6px_20px_rgba(14,150,176,0.45)] transition-all">
-              {submitting ? "Signing up…" : `Sign Up for ${selectedSessions.length} ${selectedSessions.length === 1 ? "Session" : "Sessions"}`}
+              className="flex-1 text-sm font-semibold px-4 py-3 rounded-xl bg-[#0E96B0] text-white disabled:opacity-60 transition-all">
+              {submitting ? "Signing up…" : "Sign Up"}
             </button>
           </div>
         </form>
