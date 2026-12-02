@@ -153,16 +153,29 @@ export async function getCurrentUser() {
 }
 
 /**
- * OAuth return URL only — **no `?next=` query**. Supabase matches the full `redirectTo` string
- * against Redirect URLs; a query suffix can fail to match a bare `/auth/callback` entry and
- * force fallback to Site URL (e.g. wardsignup.com). Post-auth path uses `AUTH_RETURN_STORAGE_KEY`
- * in sessionStorage (set on /login from `?next=`) plus `consumePostAuthPath` on /auth/callback.
+ * OAuth return URL from the allowlisted host only. Do not fall back to
+ * window.location.origin: a preview or unknown host would otherwise become
+ * the Google callback. Supabase matches the full redirectTo string against
+ * Redirect URLs, so this must stay a bare /auth/callback with no query.
  */
-function oauthCallbackRedirectUrl(): string {
-  if (typeof window === "undefined") {
-    return "";
+export async function trustedOAuthRedirectTo(): Promise<string | null> {
+  try {
+    const res = await fetch("/api/auth/oauth-redirect-to", {
+      credentials: "same-origin",
+    });
+    const json = (await res.json().catch(() => ({}))) as { redirectTo?: string };
+    if (
+      res.ok &&
+      typeof json.redirectTo === "string" &&
+      /^https?:\/\//.test(json.redirectTo) &&
+      json.redirectTo.includes("/auth/callback")
+    ) {
+      return json.redirectTo;
+    }
+  } catch {
+    // Untrusted or unreachable.
   }
-  return `${window.location.origin}/auth/callback`;
+  return null;
 }
 
 export async function signInWithMagicLink(email: string, opts: { captchaToken?: string | null } = {}) {
@@ -209,21 +222,12 @@ export async function signInWithMagicLink(email: string, opts: { captchaToken?: 
 export async function signInWithGoogle() {
   const supabase = createClientComponentClient();
 
-  let redirectTo = oauthCallbackRedirectUrl();
-  try {
-    const res = await fetch("/api/auth/oauth-redirect-to", {
-      credentials: "same-origin",
-    });
-    const json = (await res.json().catch(() => ({}))) as { redirectTo?: string };
-    if (
-      typeof json.redirectTo === "string" &&
-      /^https?:\/\//.test(json.redirectTo) &&
-      json.redirectTo.includes("/auth/callback")
-    ) {
-      redirectTo = json.redirectTo;
-    }
-  } catch {
-    /* use client-built URL */
+  const redirectTo = await trustedOAuthRedirectTo();
+  if (!redirectTo) {
+    const message =
+      "This page is not a trusted Ward Signup host. Open wardsignup.com and try again.";
+    console.error("Google OAuth error: untrusted host");
+    return { data: null, error: { message } as AuthError };
   }
 
   const { data, error } = await supabase.auth.signInWithOAuth({

@@ -127,11 +127,14 @@ function setup(opts: SetupOpts = {}) {
 
 function request() {
   const form = new FormData();
-  form.append("file", new File([new Uint8Array([1, 2, 3])], "cover.webp", { type: "image/webp" }));
+  form.append("file", new File([WEBP_BYTES], "cover.webp", { type: "image/webp" }));
   form.append("eventId", EVENT);
   form.append("type", "cover");
   return new NextRequest("http://localhost/api/upload", { method: "POST", body: form });
 }
+
+// RIFF....WEBP header: the upload route checks the bytes match the declared type.
+const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
 
 describe("POST /api/upload cover persist lifecycle", () => {
   const log = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -139,6 +142,17 @@ describe("POST /api/upload cover persist lifecycle", () => {
   afterAll(() => log.mockRestore());
 
   beforeEach(() => mockRevalidateEventPage.mockReset());
+
+  it("rejects a file whose bytes do not match the declared image type", async () => {
+    const { upload } = setup();
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])], "cover.webp", { type: "image/webp" }));
+    form.append("eventId", EVENT);
+    form.append("type", "cover");
+    const res = await POST(new NextRequest("http://localhost/api/upload", { method: "POST", body: form }));
+    expect(res.status).toBe(400);
+    expect(upload).not.toHaveBeenCalled();
+  });
 
   it("expires the public event page cache only after the cover URL is saved", async () => {
     setup();
