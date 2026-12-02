@@ -1,12 +1,13 @@
 "use client";
 
 import SignupCaptcha from "@/components/event/SignupCaptcha";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { beginSubmit, finishSubmit } from "@/lib/one-submit";
 import { DAYS } from "@/components/event/event-page-shared";
 import { formatTime, nextDaySuffix, spansMultipleDays } from "@/lib/utils";
 import EmailTypoHint from "@/components/EmailTypoHint";
-import { signerEmailHint } from "@/lib/reminder-copy";
+import { SIGNER_EMAIL_HINT_DATED, signerEmailHint } from "@/lib/reminder-copy";
+import RememberedSignerCard from "@/components/event/RememberedSignerCard";
 import EmailNudgePrompt from "@/components/EmailNudgePrompt";
 import SignerEmailHint from "@/components/event/SignerEmailHint";
 import { type EventPageView } from "@/components/event/hooks/deriveEventPageView";
@@ -23,14 +24,19 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
     emailInputRef,
     handleNudgeAdd,
     handleNudgeSkip,
+    fieldsVisible,
+    forgetSigner,
     handleSignup,
+    nameFocusKey,
     nudgeOpen,
+    openDetails,
     isSingleSession,
     sessionHeadcount,
     sessions,
     setFormData,
     showCapacityPublicly,
     showSignupsPublicly,
+    signer,
     signupSessionIds,
     slotCaptcha,
     singleSession,
@@ -41,6 +47,12 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
     trackFormStarted,
   } = ctx;
   const submitLock = useRef(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  // "Not you?" empties the fields and leaves the name ready for the next person.
+  useEffect(() => {
+    if (nameFocusKey > 0) nameInputRef.current?.focus();
+  }, [nameFocusKey]);
+  const showFields = fieldsVisible(true);
 
   return (
     isSingleSession && (eventType === "spots" || eventType === "rsvp") && !success && (
@@ -130,11 +142,22 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
             onFocusCapture={() => trackFormStarted("slots")}
             className="space-y-4"
           >
+            {signer && (
+              <RememberedSignerCard
+                name={formData.name.trim() || signer.name}
+                email={formData.email}
+                showReminderLine={signerEmailHint(sessions, signupSessionIds) === SIGNER_EMAIL_HINT_DATED}
+                onNotYou={forgetSigner}
+                onEdit={showFields ? undefined : openDetails}
+              />
+            )}
+            {showFields && (
+            <>
             <div>
               <label className="block text-[13px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1.5">
                 Your Name <span className="text-red-400">*</span>
               </label>
-              <input type="text" value={formData.name}
+              <input type="text" value={formData.name} ref={nameInputRef}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="First and last name"
                 className="w-full text-sm text-[#0D2B35] px-[16px] py-[12px] border-[1.5px] border-[rgba(14,150,176,0.22)] rounded-xl outline-none transition-all focus:border-[#0E96B0] focus:shadow-[0_0_0_3px_rgba(14,150,176,0.12)] placeholder:text-[#5A8399]/70"
@@ -163,6 +186,8 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
                 className="w-full text-sm text-[#0D2B35] px-[16px] py-[12px] border-[1.5px] border-[rgba(14,150,176,0.22)] rounded-xl outline-none transition-all focus:border-[#0E96B0] focus:shadow-[0_0_0_3px_rgba(14,150,176,0.12)] placeholder:text-[#5A8399]/70"
                 disabled={submitting} />
             </div>
+            </>
+            )}
             <div>
               <label className="block text-[13px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1.5">
                 Note <span className="text-[#5A8399] font-normal">(optional)</span>
