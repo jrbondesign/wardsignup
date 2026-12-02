@@ -25,6 +25,7 @@ import { fetchAllRows } from "@/lib/supabase-paging";
 import { attachCreatorIdentity, fetchCreatorIdentity, type CreatorIdentityClient } from "@/lib/creator-identity";
 import { computeWardFirstEvents, type OrgWithAttribution, type WardCampaign } from "@/lib/new-wards";
 import { weekGapStatus } from "@/lib/tracking-gaps";
+import { UncacheableMetricsBody } from "@/lib/uncacheable-metrics-body";
 
 /** Every week on the founder metrics page is Monday to Sunday in Phoenix time. */
 const toWeekKey = phoenixWeekKey;
@@ -142,6 +143,8 @@ export async function GET(request: NextRequest) {
     const body = await cachedMetricsBody(brandFilter ?? "all");
     return NextResponse.json(body);
   } catch (err) {
+    // PostHog core counts failed: serve the body (banner and all) but it was never cached.
+    if (err instanceof UncacheableMetricsBody) return NextResponse.json(err.body);
     if (err instanceof MetricsRpcError) {
       return NextResponse.json(
         { error: "Metrics RPC failed (apply migrations?)" },
@@ -162,11 +165,17 @@ const METRICS_CACHE_TAG = "founder-metrics";
 /**
  * Same admin-only payload for every metrics admin, keyed by brand tab. Cached
  * for METRICS_CACHE_SECONDS so reloading the page doesn't re-list every auth
- * user and re-scan every table. Errors throw, so a failure is never cached.
+ * user and re-scan every table. Errors throw, so a failure is never cached. A
+ * body with core.posthogAvailable false is thrown as UncacheableMetricsBody for
+ * the same reason; GET catches it and serves the body without caching it.
  */
 const cachedMetricsBody = unstable_cache(
-  async (brandKey: string) => computeMetricsBody(brandKey === "all" ? null : brandKey),
-  ["founder-metrics-v1"],
+  async (brandKey: string) => {
+    const body = await computeMetricsBody(brandKey === "all" ? null : brandKey);
+    if (body.core.posthogAvailable === false) throw new UncacheableMetricsBody(body);
+    return body;
+  },
+  ["founder-metrics-v2"],
   { revalidate: METRICS_CACHE_SECONDS, tags: [METRICS_CACHE_TAG] },
 );
 

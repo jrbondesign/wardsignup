@@ -4,7 +4,7 @@
  * Weeks are Phoenix Monday keys (YYYY-MM-DD), oldest first; the last one is this week.
  */
 import { addWeeks, trendDirection, type Trend } from "@/lib/metrics-weeks";
-import type { CoreWeekCounts } from "@/lib/posthog-query";
+import type { CoreWeekCounts, VisitorsMode } from "@/lib/posthog-query";
 import { weekGapStatuses, type GapStatus } from "@/lib/tracking-gaps";
 
 export type CoreMetricKey =
@@ -87,6 +87,8 @@ export function buildCoreWeekly(input: {
   posthog: {
     weeks: Record<string, CoreWeekCounts>;
     organizersByWeek: Record<string, string[]>;
+    /** Defaults to "filtered". See VisitorsMode in lib/posthog-query. */
+    visitorsMode?: VisitorsMode;
   } | null;
   newCreatorsByWeek: Record<string, number>;
   newWardsByWeek: Record<string, number>;
@@ -106,6 +108,22 @@ export function buildCoreWeekly(input: {
     const values = ph(pick).map((v, i) => serverWeek(i)?.[pick] ?? v);
     const details = weeks.map((_, i) => (serverWeek(i) ? "from server events" : null));
     return details.some(Boolean) ? { values, details } : { values };
+  };
+
+  // When the bot filter query failed, the counts stay but still include bots and link scanners.
+  const visitorsMode = posthog?.visitorsMode ?? "filtered";
+  const visitorsSeries = () => {
+    if (!posthog || visitorsMode === "filtered") return { values: ph("visitors") };
+    if (visitorsMode === "unavailable") {
+      return {
+        values: weeks.map(() => null),
+        details: weeks.map(() => "Visitor count unavailable right now"),
+      };
+    }
+    return {
+      values: ph("visitors"),
+      details: weeks.map(() => "Includes bots and link scanners right now"),
+    };
   };
 
   const returning: (number | null)[] = [];
@@ -134,7 +152,7 @@ export function buildCoreWeekly(input: {
   }
 
   const raw: Omit<CoreMetric, "trend" | "label">[] = [
-    { key: "visitors", kind: "count", values: ph("visitors") },
+    { key: "visitors", kind: "count", ...visitorsSeries() },
     { key: "slotSignups", kind: "count", ...signupSeries("slotSignups") },
     { key: "peopleSigningUp", kind: "count", ...signupSeries("peopleSigningUp") },
     { key: "itemSignups", kind: "count", ...signupSeries("itemSignups") },
