@@ -196,7 +196,7 @@ describe("public event page wiring", () => {
 
   it("hides the email hint while the nudge card is open so the promise is not repeated", () => {
     for (const src of formSrcs) {
-      expect(src).toContain("{!nudgeOpen && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}");
+      expect(src).toContain("{!nudgeOpen && !(signer && formData.email.trim()) && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}");
     }
   });
 });
