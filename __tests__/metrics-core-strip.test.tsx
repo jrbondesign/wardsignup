@@ -57,6 +57,29 @@ describe("core metrics strip", () => {
     );
     expect(container.textContent).not.toMatch(/[–—]/);
   });
+
+  it("shows the bot filter fallback note on the visitors row, without the unavailable banner", () => {
+    const degraded = buildCoreWeekly({
+      weeks,
+      posthog: {
+        weeks: Object.fromEntries(
+          weeks.map((w, i) => [
+            w,
+            { visitors: 300 + i, slotSignups: 50 + i * 5, peopleSigningUp: 40, itemSignups: 5, sheetsCreated: 6, activeOrganizers: 12 },
+          ]),
+        ),
+        organizersByWeek: {},
+        visitorsMode: "unfiltered",
+      },
+      newCreatorsByWeek: { "2026-10-12": 8, "2026-10-05": 4 },
+      newWardsByWeek: { "2026-10-12": 6, "2026-10-05": 4 },
+      wardsBeforeFirstWeek: 30,
+      emailCaptureByWeek: {},
+    });
+    render(<CoreMetricsStrip core={degraded} />);
+    expect(screen.getByTestId("core-row-visitors").textContent).toContain("Includes bots and link scanners right now");
+    expect(screen.queryByText(/PostHog is unavailable/)).toBeNull();
+  });
 });
 
 describe("weekly trend chart tooltips", () => {
@@ -136,6 +159,29 @@ describe("weekly trend chart tooltips", () => {
     for (const el of container.querySelectorAll("[aria-label]")) {
       expect(el.getAttribute("aria-label")).not.toMatch(/[–—-]/);
     }
+  });
+
+  it("shows the bot filter fallback note in the visitors chart tooltip", () => {
+    const degraded = buildCoreWeekly({
+      weeks,
+      posthog: {
+        weeks: Object.fromEntries(
+          weeks.map((w, i) => [
+            w,
+            { visitors: 300 + i, slotSignups: 50 + i * 5, peopleSigningUp: 40, itemSignups: 5, sheetsCreated: 6, activeOrganizers: 12 },
+          ]),
+        ),
+        organizersByWeek: {},
+        visitorsMode: "unfiltered",
+      },
+      newCreatorsByWeek: {},
+      newWardsByWeek: {},
+      wardsBeforeFirstWeek: 0,
+      emailCaptureByWeek: {},
+    });
+    render(<CoreTrendCharts core={degraded} now={now} />);
+    fireEvent.click(screen.getByTestId(`chart-visitors-hit-${last}`));
+    expect(screen.getByTestId("chart-visitors-tooltip").textContent).toContain("Includes bots and link scanners right now");
   });
 });
 

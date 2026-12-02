@@ -482,7 +482,7 @@ export function CoreTrendCharts({ core, now }: { core: CoreWeekly; now?: Date | 
           title="Unique visitors"
           weeks={core.weeks}
           gapWeeks={gapWeeks}
-          series={[{ label: "Visitors", values: get("visitors"), gaps: gaps("visitors"), color: "#5BB8CC", kind: "bar" }]}
+          series={[{ label: "Visitors", values: get("visitors"), details: details("visitors"), gaps: gaps("visitors"), color: "#5BB8CC", kind: "bar" }]}
         />
         <WeeklyTrendChart
           testId="chart-wards"
