@@ -175,7 +175,7 @@ const cachedMetricsBody = unstable_cache(
     if (body.core.posthogAvailable === false) throw new UncacheableMetricsBody(body);
     return body;
   },
-  ["founder-metrics-v1"],
+  ["founder-metrics-v2"],
   { revalidate: METRICS_CACHE_SECONDS, tags: [METRICS_CACHE_TAG] },
 );
 

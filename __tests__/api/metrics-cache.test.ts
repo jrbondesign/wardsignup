@@ -67,6 +67,7 @@ describe("GET /api/metrics caching", () => {
 
   it("caches the aggregate for about 10 minutes", () => {
     expect(mockCacheOptions).toHaveLength(1);
+    expect(mockCacheOptions[0]!.keyParts).toEqual(["founder-metrics-v2"]);
     expect(mockCacheOptions[0]!.opts.revalidate).toBe(600);
     expect(mockCacheOptions[0]!.opts.tags).toEqual(["founder-metrics"]);
   });
@@ -104,5 +105,14 @@ describe("GET /api/metrics caching", () => {
     asUser(ADMIN_EMAIL);
     mockCached.mockRejectedValueOnce(new Error("boom"));
     await expect(get("http://wardsignup.com/api/metrics")).rejects.toThrow("boom");
+  });
+
+  it("keeps the served body off the error's enumerable properties, so a log does not print it", () => {
+    const body = { core: { posthogAvailable: false }, recentSignups: [{ member_name: "Ada" }] };
+    const err = new UncacheableMetricsBody(body);
+    expect(err.body).toEqual(body);
+    expect(Object.keys(err)).not.toContain("body");
+    expect(JSON.stringify(err)).not.toContain("Ada");
+    expect(JSON.stringify(err)).not.toContain("recentSignups");
   });
 });
