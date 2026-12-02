@@ -23,7 +23,11 @@ export type TemplateKey =
   | "ward-potluck"
   | "service-project"
   | "moving-help"
-  | "ward-christmas-party";
+  | "ward-christmas-party"
+  | "giving-machine"
+  | "cannery-assignment"
+  | "temple-cleaning"
+  | "meals-for-a-family";
 
 export type EventCategory = "single" | "sessions" | "bring";
 
@@ -201,6 +205,20 @@ const BUILTIN_TEMPLATES: EventTemplate[] = [
       { label: "Cleanup crew", quantity: 8, section: "Jobs" },
     ],
   },
+  {
+    key: "giving-machine",
+    icon: "🎁",
+    label: "Giving Machine",
+    desc: "Volunteer shifts on Saturday, December 12. Always free.",
+    catId: "sessions",
+    catLabel: "Scheduled Sessions",
+    badgeColor: "bg-violet-50 text-violet-700 border-violet-200",
+    catTextColor: "text-violet-600",
+    allowGuestsDefault: false,
+    defaultName: "Giving Machine",
+    defaultDescription:
+      "Sign up for a Giving Machine shift. Pick a time that works for you. No account is needed.",
+  },
   // ── Bring or Do ──────────────────────────────────────────────────────────
   {
     key: "service-project",
@@ -296,6 +314,48 @@ const BUILTIN_TEMPLATES: EventTemplate[] = [
     defaultName: "Ward Temple Trip",
     defaultDescription:
       "Join us for a ward temple trip. Space is limited, so sign up early to reserve your seat on the bus.",
+  },
+  {
+    key: "cannery-assignment",
+    icon: "🥫",
+    label: "Cannery Assignment",
+    desc: "Saturday morning shifts at the cannery.",
+    catId: "sessions",
+    catLabel: "Scheduled Sessions",
+    badgeColor: "bg-violet-50 text-violet-700 border-violet-200",
+    catTextColor: "text-violet-600",
+    allowGuestsDefault: false,
+    defaultName: "Cannery Assignment",
+    defaultDescription:
+      "Invite people in the ward to sign up for a cannery shift. Pick a time that works. No account is needed.",
+  },
+  {
+    key: "temple-cleaning",
+    icon: "✨",
+    label: "Temple Cleaning Assignment",
+    desc: "A general shift to help clean the temple.",
+    catId: "sessions",
+    catLabel: "Scheduled Sessions",
+    badgeColor: "bg-violet-50 text-violet-700 border-violet-200",
+    catTextColor: "text-violet-600",
+    allowGuestsDefault: false,
+    defaultName: "Temple Cleaning Assignment",
+    defaultDescription:
+      "Sign up to help clean the temple. Pick your time. Assignments are given when you arrive.",
+  },
+  {
+    key: "meals-for-a-family",
+    icon: "🍲",
+    label: "Meals for a family",
+    desc: "One household takes a meal each day.",
+    catId: "sessions",
+    catLabel: "Scheduled Sessions",
+    badgeColor: "bg-violet-50 text-violet-700 border-violet-200",
+    catTextColor: "text-violet-600",
+    allowGuestsDefault: false,
+    defaultName: "Meals for a family",
+    defaultDescription:
+      "Sign up to take a meal to a family in the ward. One household per day. The organizer sets the dates. No account is needed.",
   },
 ];
 

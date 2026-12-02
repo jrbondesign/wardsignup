@@ -5,6 +5,7 @@ import { getBrandFromHost } from "@/lib/brand";
 import MarketingNav from "@/components/MarketingNav";
 import MarketingFooter from "@/components/MarketingFooter";
 import { isTipJarEnabled } from "@/lib/tip-jar";
+import AboutSponsorSection from "@/components/AboutSponsorSection";
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
@@ -77,18 +78,38 @@ export default async function AboutPage() {
               Who built it
             </h2>
             <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
-              Ward Signup is made by <strong>Jonathan Bond (maker)</strong>. Built with ward secretary workflows in mind, not as a generic school or PTA signup clone.
+              Hi, I&apos;m Jonathan Bond, a product builder in Arizona. I built Ward Signup so ward leaders would have a signup app they can trust. It doesn&apos;t show ads, and it never sells your data. If you have a question or an idea, email me at{" "}
+              <a href="mailto:jonathan@wardsignup.com" className="text-[#0E96B0] font-medium hover:text-[#08647E] transition-colors">
+                jonathan@wardsignup.com
+              </a>
+              .
             </p>
           </section>
 
-          {/* Where & how to reach us */}
+          {/* For members */}
           <section className="mb-10">
             <h2 className="font-serif text-[28px] text-[#0D2B35] tracking-[-0.3px] mb-4 mt-8">
-              Where &amp; how to reach us
+              For members
             </h2>
-            <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
-              Made with care from <strong>Arizona</strong>. Questions or feedback: <a href={`mailto:${brand.supportEmail}`} className="text-[#0E96B0] font-medium hover:text-[#08647E] transition-colors">{brand.supportEmail}</a>.
-            </p>
+            <div className="prose prose-lg max-w-none">
+              <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
+                If someone shared a Ward Signup link with you, you can pick a slot without an account or an app.
+              </p>
+              <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
+                By default, names on a sheet are visible to the organizer and any co-admins in that ward organization, not to other people who open the link. The organizer can choose to show the signup list to anyone with the link. Email and phone are not shown on the public sheet.
+              </p>
+              <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
+                We keep signup data until the organizer removes the event or the signup, or you ask us to delete it. To request removal, email the address on our{" "}
+                <Link href="/privacy" className="text-[#0E96B0] font-medium no-underline hover:text-[#08647E] transition-colors">
+                  Privacy Policy
+                </Link>
+                . Nothing is sold or used for ads. Learn more about{" "}
+                <Link href="/ad-free" className="text-[#0E96B0] font-medium no-underline hover:text-[#08647E] transition-colors">
+                  ad free sheets
+                </Link>
+                .
+              </p>
+            </div>
           </section>
 
           {/* Pricing */}
@@ -108,6 +129,16 @@ export default async function AboutPage() {
                 .
               </p>
             )}
+          </section>
+
+          {/* Where & how to reach us */}
+          <section className="mb-10">
+            <h2 className="font-serif text-[28px] text-[#0D2B35] tracking-[-0.3px] mb-4 mt-8">
+              Where &amp; how to reach us
+            </h2>
+            <p className="text-[17px] leading-[1.7] text-[#2E5566] mb-4">
+              Made with care from <strong>Arizona</strong>. Questions or feedback: <a href={`mailto:${brand.supportEmail}`} className="text-[#0E96B0] font-medium hover:text-[#08647E] transition-colors">{brand.supportEmail}</a>.
+            </p>
           </section>
 
           {/* Explore */}
@@ -144,6 +175,8 @@ export default async function AboutPage() {
               </Link>
             </div>
           </section>
+
+          <AboutSponsorSection />
 
           {/* Schema.org Organization markup */}
           <script

@@ -7,6 +7,11 @@ import { createClientComponentClient } from "@/lib/auth";
  */
 const exchangeByKey = new Map<string, Promise<{ ok: boolean; message?: string }>>();
 
+const verifyByTokenHash = new Map<
+  string,
+  Promise<{ ok: boolean; message?: string; code?: string }>
+>();
+
 /** Same-code dedupe for client-side PKCE exchange (magic link / OAuth fallback). */
 const clientPkceByCode = new Map<
   string,
@@ -38,6 +43,48 @@ export function fetchAuthExchangeDeduped(
       return { ok: true };
     })();
     exchangeByKey.set(dedupeKey, p);
+  }
+  return p;
+}
+
+/**
+ * Completes an emailed sign in link (token_hash). Only called after a person
+ * presses the sign in button on /auth/callback, never on page load, so link
+ * scanners that open the email's links cannot spend the one time token.
+ */
+export function postEmailLinkVerifyDeduped(
+  token_hash: string,
+  type: string,
+): Promise<{ ok: boolean; message?: string; code?: string }> {
+  const dedupeKey = `otp:${token_hash}`;
+  let p = verifyByTokenHash.get(dedupeKey);
+  if (!p) {
+    p = (async () => {
+      let res: Response;
+      try {
+        res = await fetch("/auth/callback/exchange", {
+          credentials: "include",
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token_hash, type }),
+        });
+      } catch (e) {
+        // Let the button retry the same link after a dropped connection.
+        verifyByTokenHash.delete(dedupeKey);
+        throw e;
+      }
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        code?: string;
+      };
+      if (!res.ok || !body.ok) {
+        verifyByTokenHash.delete(dedupeKey);
+        return { ok: false, message: body.message ?? res.statusText, code: body.code };
+      }
+      return { ok: true };
+    })();
+    verifyByTokenHash.set(dedupeKey, p);
   }
   return p;
 }

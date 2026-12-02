@@ -13,3 +13,8 @@ export function formatMapUpdatedDate(iso?: string | null): string | null {
     timeZone: "America/Phoenix",
   });
 }
+
+/** "ward" for 1, "wards" otherwise, for the line above the map. */
+export function wardCountLabel(count: number): string {
+  return count === 1 ? "ward" : "wards";
+}

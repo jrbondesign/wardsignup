@@ -30,8 +30,10 @@ describe("captureServerException", () => {
     captureServerException(err, { route: "/api/signups", distinctId: "abc", properties: { campaign_id: "c1" } }, client as never);
     expect(client.captureException).toHaveBeenCalledWith(
       expect.objectContaining({ message: "db down", name: "Error" }),
-      "abc",
-      expect.objectContaining({ route: "/api/signups", campaign_id: "c1", runtime: "server" }),
+      {
+        distinctId: "abc",
+        properties: expect.objectContaining({ route: "/api/signups", campaign_id: "c1", runtime: "server" }),
+      },
     );
     expect(mockAfter).toHaveBeenCalledTimes(1);
     await mockAfter.mock.calls[0][0]();
@@ -41,7 +43,7 @@ describe("captureServerException", () => {
     const client = { captureException: jest.fn(), flush: jest.fn().mockResolvedValue(undefined) };
     const err = new Error("Resend rejected to=jane@example.org with key re_AbCdEf123456789012345678");
     captureServerException(err, { route: "/api/signups", properties: { note: "for bob@example.com", count: 2 } }, client as never);
-    const [sent, distinctId, props] = client.captureException.mock.calls[0];
+    const [sent, { distinctId, properties: props }] = client.captureException.mock.calls[0];
     expect(sent).toBeInstanceOf(Error);
     expect(sent).not.toBe(err);
     expect(sent.message).toBe("Resend rejected to=[email] with key [secret]");
@@ -55,6 +57,20 @@ describe("captureServerException", () => {
     const client = { captureException: jest.fn(), flush: jest.fn().mockResolvedValue(undefined) };
     captureServerException({ code: "23505", message: "Key (email)=(a@b.co) already exists" }, { route: "/api/x" }, client as never);
     expect(client.captureException.mock.calls[0][0].message).toBe("Key (email)=([redacted]) already exists");
+  });
+  it("rewrites a cancel token in the route and error message before capture", () => {
+    const client = { captureException: jest.fn(), flush: jest.fn().mockResolvedValue(undefined) };
+    const token = "00000000-0000-4000-8000-000000000001";
+    captureServerException(
+      new Error(`lookup failed for /cancel/${token}`),
+      { route: `/cancel/${token}`, properties: { path: `/signup-success/${token}` } },
+      client as never,
+    );
+    const [sent, { properties: props }] = client.captureException.mock.calls[0];
+    expect(sent.message).toBe("lookup failed for /cancel/[redacted]");
+    expect(props.route).toBe("/cancel/[redacted]");
+    expect(props.path).toBe("/signup-success/[redacted]");
+    expect(JSON.stringify(client.captureException.mock.calls[0])).not.toContain(token);
   });
   it("falls back to a direct flush outside a request scope", async () => {
     mockAfter.mockImplementation(() => { throw new Error("after() outside request scope"); });

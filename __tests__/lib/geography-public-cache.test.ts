@@ -47,7 +47,12 @@ import {
   writeGeographyCache,
 } from "@/lib/geography-cache";
 import { formatMapUpdatedDate } from "@/lib/geography-format";
-import { GEOGRAPHY_SNAPSHOT, toGeographyResponse } from "@/lib/geography-snapshot";
+import {
+  GEOGRAPHY_HOGQL,
+  GEOGRAPHY_MARKER_LIMIT,
+  GEOGRAPHY_SNAPSHOT,
+  toGeographyResponse,
+} from "@/lib/geography-snapshot";
 
 const city = {
   city: "Mesa",
@@ -194,8 +199,9 @@ describe("fetchLiveGeographyFromPostHog", () => {
     const original = global.fetch;
     global.fetch = fetchMock as unknown as typeof fetch;
     try {
-      const rows = await fetchLiveGeographyFromPostHog();
-      expect(rows).toEqual([city]);
+      const live = await fetchLiveGeographyFromPostHog();
+      expect(live?.cities).toEqual([city]);
+      expect(live?.totals).toBeNull();
       const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit & {
         next?: unknown;
       };
@@ -319,5 +325,60 @@ describe("formatMapUpdatedDate", () => {
     expect(formatMapUpdatedDate(undefined)).toBeNull();
     expect(formatMapUpdatedDate("")).toBeNull();
     expect(formatMapUpdatedDate("not a date")).toBeNull();
+  });
+});
+
+describe("true city and people totals (not capped by the marker LIMIT)", () => {
+  it("the city query computes totals over every city before LIMIT", () => {
+    expect(GEOGRAPHY_MARKER_LIMIT).toBe(200);
+    const q = GEOGRAPHY_HOGQL.replace(/\s+/g, " ");
+    expect(q).toContain("count() OVER () AS total_cities");
+    expect(q).toContain("sum(count()) OVER () AS total_users");
+    expect(q).toContain("HAVING latitude != 0 AND longitude != 0");
+    expect(q.indexOf("OVER ()")).toBeLessThan(q.indexOf("LIMIT 200"));
+  });
+
+  it("reads the totals PostHog returns alongside the capped markers", async () => {
+    process.env.POSTHOG_PERSONAL_API_KEY = "phx_test";
+    const original = global.fetch;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ results: [["Mesa", "US", 33.4, -111.8, 3, 202, 1015]] }),
+    })) as unknown as typeof fetch;
+    try {
+      const live = await fetchLiveGeographyFromPostHog();
+      expect(live).toEqual({ cities: [city], totals: { totalCities: 202, totalUsers: 1015 } });
+    } finally {
+      global.fetch = original;
+      delete process.env.POSTHOG_PERSONAL_API_KEY;
+    }
+  });
+
+  it("writes the true totals to the cache row, not the marker sums", async () => {
+    mockMaybeSingle.mockResolvedValueOnce({ data: cacheRow, error: null });
+    const result = await writeGeographyCache([city], { totalCities: 202, totalUsers: 1015 });
+    expect(result.ok).toBe(true);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ total_cities: 202, total_users: 1015, cities: [city] }),
+      { onConflict: "id" },
+    );
+  });
+
+  it("serves the stored totals even though only the top markers are listed", async () => {
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: { ...cacheRow, total_cities: 202, total_users: 1015 },
+      error: null,
+    });
+    const payload = await resolveGeographyPayload();
+    expect(payload.cities).toEqual([city]);
+    expect(payload.totalCities).toBe(202);
+    expect(payload.totalUsers).toBe(1015);
+  });
+
+  it("never reports fewer than the markers show", () => {
+    const res = toGeographyResponse([city], "cache", { totalCities: 0, totalUsers: 1 });
+    expect(res.totalCities).toBe(1);
+    expect(res.totalUsers).toBe(3);
+    expect(toGeographyResponse([city], "cache").totalCities).toBe(1);
   });
 });

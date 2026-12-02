@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { LoadingSpinner } from "./LoadingSpinner";
-import { formatMapUpdatedDate } from "@/lib/geography-format";
+import { formatMapUpdatedDate, wardCountLabel } from "@/lib/geography-format";
 
 const MapContainer = dynamic(
   () => import("react-leaflet").then((mod) => mod.MapContainer),
@@ -37,6 +37,8 @@ interface GeographyData {
   cities: CityData[];
   totalCities: number;
   totalUsers: number;
+  /** Distinct wards behind the map events; absent until the first daily ward refresh. */
+  totalWards?: number;
   /** When the cached snapshot row was last written (absent for the baked fallback). */
   refreshedAt?: string;
 }
@@ -104,6 +106,14 @@ export default function PublicGeographyMap() {
       <div className="flex items-center justify-center gap-2 flex-wrap text-center">
         <div className="text-[15px] text-[#5A8399]">
           Creators &amp; signups from{" "}
+          {typeof data.totalWards === "number" && data.totalWards > 0 && (
+            <>
+              <span className="font-semibold text-[#0E96B0] text-[18px]">
+                {data.totalWards}
+              </span>{" "}
+              {wardCountLabel(data.totalWards)} ·{" "}
+            </>
+          )}
           <span className="font-semibold text-[#0E96B0] text-[18px]">
             {data.totalCities}
           </span>{" "}
