@@ -44,28 +44,45 @@ export async function posthogWeeklyEventCounts(
   }
 }
 
-async function runHogQL<T>(query: string): Promise<T[] | null> {
+type HogQLOptions = {
+  /** Give up on one attempt after this long (default: no client side limit). */
+  timeoutMs?: number;
+  /** Extra attempts after a 5xx or a network error. Not used after our own timeout. Default 0. */
+  retries?: number;
+};
+
+/** Runs one HogQL query. Returns null when not configured or when every attempt fails. */
+export async function runHogQL<T>(query: string, opts: HogQLOptions = {}): Promise<T[] | null> {
   const key = process.env.POSTHOG_PERSONAL_API_KEY;
   if (!key) return null;
   const host = process.env.POSTHOG_API_HOST ?? "https://us.posthog.com";
   const project = process.env.POSTHOG_PROJECT_ID ?? "@current";
-  try {
-    const res = await fetch(`${host}/api/projects/${project}/query/`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query: { kind: "HogQLQuery", query } }),
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      console.error("posthog query failed", res.status);
-      return null;
+  const attempts = 1 + Math.max(0, opts.retries ?? 0);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const last = attempt === attempts;
+    try {
+      const res = await fetch(`${host}/api/projects/${project}/query/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: { kind: "HogQLQuery", query } }),
+        cache: "no-store",
+        ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
+      });
+      if (!res.ok) {
+        console.error("posthog query failed", res.status);
+        // A 4xx (bad query, bad key) will not get better on a retry.
+        if (res.status < 500 || last) return null;
+        continue;
+      }
+      const json = (await res.json()) as { results?: T[] };
+      return json.results ?? [];
+    } catch (e) {
+      console.error("posthog query error", e);
+      // Our own time limit firing means the query is too slow; a second try would just use the time again.
+      if (last || (e instanceof Error && e.name === "TimeoutError")) return null;
     }
-    const json = (await res.json()) as { results?: T[] };
-    return json.results ?? [];
-  } catch (e) {
-    console.error("posthog query error", e);
-    return null;
   }
+  return null;
 }
 
 export type CoreWeekCounts = {
@@ -83,7 +100,17 @@ export type CoreWeekCounts = {
   server?: { slotSignups: number; peopleSigningUp: number; itemSignups: number };
 };
 
+/**
+ * How the visitor counts were produced:
+ * - "filtered": bots and email link scanners left out (the normal case).
+ * - "unfiltered": the bot filter query failed, so these counts still include
+ *   bots and link scanners. Every other count is unaffected.
+ * - "unavailable": even the plain visitor query failed.
+ */
+export type VisitorsMode = "filtered" | "unfiltered" | "unavailable";
+
 export type CoreWeeklyPosthog = {
+  visitorsMode?: VisitorsMode;
   /** Phoenix Monday (YYYY-MM-DD) to counts. */
   weeks: Record<string, CoreWeekCounts>;
   /** Phoenix Monday to the PostHog person ids active as organizers that week. */
@@ -113,23 +140,59 @@ export function coreTeamFilterSql(teamSheetIds: Iterable<string>, extraTeamEmail
   return parts.join("\n      and ");
 }
 
+/** Per query limits for the core strip: one retry, and each attempt capped so the route stays inside its time limit. */
+const CORE_QUERY: HogQLOptions = { timeoutMs: 15_000, retries: 1 };
+/** The bot filtered visitor query gets one attempt, then the cheap one runs. */
+const VISITORS_FILTERED_QUERY: HogQLOptions = { timeoutMs: 15_000 };
+const VISITORS_PLAIN_QUERY: HogQLOptions = { timeoutMs: 10_000 };
+
+function emptyWeek(): CoreWeekCounts {
+  return {
+    visitors: 0,
+    slotSignups: 0,
+    peopleSigningUp: 0,
+    itemSignups: 0,
+    sheetsCreated: 0,
+    activeOrganizers: 0,
+    server: { slotSignups: 0, peopleSigningUp: 0, itemSignups: 0 },
+  };
+}
+
+/**
+ * Weekly unique visitors. Tries the bot filtered query first; if PostHog
+ * times out or errors on it, falls back to the plain count (bots included)
+ * so the failure only costs the filtering, never the other counts.
+ */
+async function coreVisitors(
+  build: (filtered: boolean) => string,
+): Promise<{ rows: [string, number][]; mode: VisitorsMode }> {
+  const filtered = await runHogQL<[string, number]>(build(true), VISITORS_FILTERED_QUERY);
+  if (filtered) return { rows: filtered, mode: "filtered" };
+  console.error("posthog visitors bot filter failed, using unfiltered visitors");
+  const plain = await runHogQL<[string, number]>(build(false), VISITORS_PLAIN_QUERY);
+  if (plain) return { rows: plain, mode: "unfiltered" };
+  return { rows: [], mode: "unavailable" };
+}
+
 /**
  * Core weekly PostHog counts for the founder metrics strip, in Phoenix Monday to
  * Sunday weeks, team and test accounts excluded (by person email and by team sheet).
- * Returns null when PostHog is not configured or the query fails.
+ * Returns null when PostHog is not configured or the counts or organizers query fails.
+ * A failed bot filter on visitors does not null the result (see VisitorsMode).
  */
 export async function posthogCoreWeekly(opts: {
   sinceIso: string;
   teamSheetIds: Iterable<string>;
   extraTeamEmails?: Iterable<string>;
 }): Promise<CoreWeeklyPosthog | null> {
+  if (!process.env.POSTHOG_PERSONAL_API_KEY) return null;
   const since = opts.sinceIso.replace(/[^0-9T:.\-Z]/g, "").slice(0, 19).replace("T", " ");
   const team = coreTeamFilterSql(opts.teamSheetIds, opts.extraTeamEmails ?? []);
   const week = `toString(toStartOfWeek(toTimeZone(timestamp, 'America/Phoenix'), 1))`;
-  // Visitors leave out bots and email link scanners (lib/bot-traffic); every
-  // other count here is left as is.
+  // Visitors leave out bots and email link scanners (lib/bot-traffic). That
+  // filter is the expensive part, so visitors run as their own query: if it
+  // fails, only the bot filtering is lost and every other count is kept.
   const countsQuery = `select ${week} as w,
-      uniqIf(person_id, event = '$pageview' and ${notScannerPersonSql()}) as visitors,
       countIf(event = 'signup_completed') as slot_signups,
       uniqIf(person_id, event = 'signup_completed') as people_signing_up,
       countIf(event = 'item_signup_completed') as item_signups,
@@ -140,8 +203,15 @@ export async function posthogCoreWeekly(opts: {
       countIf(event = 'item_signup_created') as item_signups_server
     from events
     where timestamp >= toDateTime('${since}', 'UTC')
-      and event in ('$pageview', 'signup_completed', 'item_signup_completed', 'event_created', 'user_signed_in', 'event_shared', 'signup_batch_created', 'item_signup_created')
+      and event in ('signup_completed', 'item_signup_completed', 'event_created', 'user_signed_in', 'event_shared', 'signup_batch_created', 'item_signup_created')
       and ${team}
+    group by w
+    order by w`;
+  const visitorsQuery = (filtered: boolean) => `select ${week} as w, uniq(person_id) as visitors
+    from events
+    where timestamp >= toDateTime('${since}', 'UTC')
+      and event = '$pageview'
+      and ${team}${filtered ? `\n      and ${notScannerPersonSql({ sinceUtc: since })}` : ""}
     group by w
     order by w`;
   const organizersQuery = `select ${week} as w, toString(person_id) as pid
@@ -151,15 +221,16 @@ export async function posthogCoreWeekly(opts: {
       and ${team}
     group by w, pid
     limit 10000`;
-  const [counts, organizers] = await Promise.all([
-    runHogQL<[string, number, number, number, number, number, number, number, number, number]>(countsQuery),
-    runHogQL<[string, string]>(organizersQuery),
+  const [counts, organizers, visitors] = await Promise.all([
+    runHogQL<[string, number, number, number, number, number, number, number, number]>(countsQuery, CORE_QUERY),
+    runHogQL<[string, string]>(organizersQuery, CORE_QUERY),
+    coreVisitors(visitorsQuery),
   ]);
   if (!counts || !organizers) return null;
   const weeks: Record<string, CoreWeekCounts> = {};
-  for (const [w, visitors, slot, people, items, sheets, active, slotServer, peopleServer, itemsServer] of counts) {
+  for (const [w, slot, people, items, sheets, active, slotServer, peopleServer, itemsServer] of counts) {
     weeks[String(w).slice(0, 10)] = {
-      visitors: Number(visitors) || 0,
+      visitors: 0,
       slotSignups: Number(slot) || 0,
       peopleSigningUp: Number(people) || 0,
       itemSignups: Number(items) || 0,
@@ -172,7 +243,12 @@ export async function posthogCoreWeekly(opts: {
       },
     };
   }
+  // A week can have pageviews and none of the other events, so visitors may add weeks.
+  for (const [w, count] of visitors.rows) {
+    const key = String(w).slice(0, 10);
+    (weeks[key] ??= emptyWeek()).visitors = Number(count) || 0;
+  }
   const organizersByWeek: Record<string, string[]> = {};
   for (const [w, pid] of organizers) (organizersByWeek[String(w).slice(0, 10)] ??= []).push(String(pid));
-  return { weeks, organizersByWeek };
+  return { weeks, organizersByWeek, visitorsMode: visitors.mode };
 }

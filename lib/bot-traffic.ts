@@ -64,11 +64,30 @@ export function scannerPageviewSql(ranges: readonly string[] = SCANNER_IP_RANGES
   return `(properties.$virt_is_bot = true${ip.length ? ` or ${ip.join(" or ")}` : ""})`;
 }
 
-/** HogQL subquery listing the person ids treated as bots or link scanners. */
-export function scannerPersonsSql(opts: { ranges?: readonly string[]; passiveEvents?: readonly string[] } = {}): string {
+/** Default look back for the scanner subquery when the caller gives no window. */
+const DEFAULT_LOOKBACK_WEEKS = 104;
+
+/** A UTC "YYYY-MM-DD HH:MM:SS" timestamp, as built by the callers (anything else is dropped). */
+const UTC_DATETIME_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/**
+ * HogQL subquery listing the person ids treated as bots or link scanners.
+ *
+ * `sinceUtc` limits the scan to the window the caller is counting (the founder
+ * metrics strip passes its 13 week window) so the subquery reads far fewer
+ * events than the default 104 week look back. The rule then judges each person
+ * on their events inside that window.
+ */
+export function scannerPersonsSql(
+  opts: { ranges?: readonly string[]; passiveEvents?: readonly string[]; sinceUtc?: string } = {},
+): string {
   const passive = (opts.passiveEvents ?? PASSIVE_EVENTS).filter((e) => EVENT_RE.test(e)).map((e) => `'${e}'`);
+  const from =
+    opts.sinceUtc && UTC_DATETIME_RE.test(opts.sinceUtc)
+      ? `timestamp >= toDateTime('${opts.sinceUtc}', 'UTC')`
+      : `timestamp > now() - interval ${DEFAULT_LOOKBACK_WEEKS} week`;
   return `select person_id from events
-      where timestamp > now() - interval 104 week
+      where ${from}
       group by person_id
       having countIf(event = '$pageview') > 0
         and countIf(event = '$pageview' and not ${scannerPageviewSql(opts.ranges)}) = 0

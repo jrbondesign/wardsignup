@@ -106,7 +106,7 @@ describe("founder metrics PostHog query", () => {
     delete process.env.POSTHOG_PERSONAL_API_KEY;
   });
 
-  it("filters scanners out of visitors only, leaving signups and organizers alone", async () => {
+  it("filters scanners out of visitors only, in its own query, leaving signups and organizers alone", async () => {
     process.env.POSTHOG_PERSONAL_API_KEY = "test";
     const queries: string[] = [];
     global.fetch = jest.fn(async (_url: unknown, init?: { body?: string }) => {
@@ -115,11 +115,33 @@ describe("founder metrics PostHog query", () => {
     }) as unknown as typeof fetch;
     const { posthogCoreWeekly } = await import("@/lib/posthog-query");
     await posthogCoreWeekly({ sinceIso: "2026-09-01T00:00:00Z", teamSheetIds: [] });
-    const counts = queries.find((q) => q.includes("as visitors"))!;
-    expect(counts).toContain(`uniqIf(person_id, event = '$pageview' and ${notScannerPersonSql()}) as visitors`);
-    expect(counts.split(notScannerPersonSql()).length).toBe(2);
+    const scoped = notScannerPersonSql({ sinceUtc: "2026-09-01 00:00:00" });
+    const visitors = queries.find((q) => q.includes("as visitors"))!;
+    expect(visitors).toContain(scoped);
+    expect(visitors.split(scoped).length).toBe(2);
+    // The scanner scan reads the same window as the count, not 104 weeks.
+    expect(visitors).not.toContain("104 week");
+    expect(visitors).toContain("timestamp >= toDateTime('2026-09-01 00:00:00', 'UTC')");
+    const counts = queries.find((q) => q.includes("as slot_signups"))!;
+    expect(counts).not.toContain("isIPAddressInRange");
+    expect(counts).not.toContain("$pageview");
     expect(counts).toContain("countIf(event = 'signup_completed') as slot_signups");
     const organizers = queries.find((q) => q.includes("as pid"))!;
     expect(organizers).not.toContain("isIPAddressInRange");
+  });
+});
+
+describe("scanner window", () => {
+  it("defaults to 104 weeks and scopes to a given UTC start", () => {
+    expect(scannerPersonsSql()).toContain("timestamp > now() - interval 104 week");
+    const scoped = scannerPersonsSql({ sinceUtc: "2026-09-01 00:00:00" });
+    expect(scoped).toContain("timestamp >= toDateTime('2026-09-01 00:00:00', 'UTC')");
+    expect(scoped).not.toContain("104 week");
+  });
+
+  it("ignores a malformed start so nothing odd reaches the query", () => {
+    const bad = scannerPersonsSql({ sinceUtc: "2026-09-01') or 1=1 --" });
+    expect(bad).not.toContain("1=1");
+    expect(bad).toContain("104 week");
   });
 });

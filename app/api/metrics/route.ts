@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { posthogWeeklyEventCounts } from "@/lib/posthog-query";
@@ -140,6 +140,16 @@ export async function GET(request: NextRequest) {
   // Auth above runs on every request; only the heavy aggregate below is cached.
   try {
     const body = await cachedMetricsBody(brandFilter ?? "all");
+    // PostHog failed for the core strip: serve this response, but do not let
+    // the next 10 minutes of reloads reuse it. Expire the entry so the next
+    // request asks PostHog again.
+    if (body.core?.posthogAvailable === false) {
+      try {
+        revalidateTag(METRICS_CACHE_TAG, { expire: 0 });
+      } catch (e) {
+        console.error("metrics cache expire failed", e);
+      }
+    }
     return NextResponse.json(body);
   } catch (err) {
     if (err instanceof MetricsRpcError) {
@@ -162,7 +172,9 @@ const METRICS_CACHE_TAG = "founder-metrics";
 /**
  * Same admin-only payload for every metrics admin, keyed by brand tab. Cached
  * for METRICS_CACHE_SECONDS so reloading the page doesn't re-list every auth
- * user and re-scan every table. Errors throw, so a failure is never cached.
+ * user and re-scan every table. Errors throw, so a failure is never cached. A
+ * body with core.posthogAvailable false is cached by Next, so GET expires it
+ * right after serving it (see the revalidateTag call there).
  */
 const cachedMetricsBody = unstable_cache(
   async (brandKey: string) => computeMetricsBody(brandKey === "all" ? null : brandKey),

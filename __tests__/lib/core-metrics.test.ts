@@ -111,6 +111,48 @@ describe("weekly series builder", () => {
   });
 });
 
+describe("visitor bot filter fallback", () => {
+  const base = {
+    weeks,
+    newCreatorsByWeek: {},
+    newWardsByWeek: {},
+    wardsBeforeFirstWeek: 0,
+    emailCaptureByWeek: {},
+  };
+  const ph = (visitorsMode?: "filtered" | "unfiltered" | "unavailable") => ({
+    weeks: { "2026-09-28": counts(5), "2026-10-05": counts(10), "2026-10-12": counts(10) },
+    organizersByWeek: {},
+    visitorsMode,
+  });
+  const by = (core: ReturnType<typeof buildCoreWeekly>) => Object.fromEntries(core.metrics.map((m) => [m.key, m]));
+
+  it("keeps every PostHog count and the banner off when only the bot filter failed", () => {
+    const core = buildCoreWeekly({ ...base, posthog: ph("unfiltered") });
+    const m = by(core);
+    expect(core.posthogAvailable).toBe(true);
+    expect(m.visitors!.values).toEqual([50, 100, 100]);
+    expect(m.visitors!.details![2]).toBe("Includes bots and link scanners right now");
+    expect(m.slotSignups!.values).toEqual([10, 20, 20]);
+    expect(m.sheetsCreated!.values).toEqual([5, 10, 10]);
+    expect(m.activeOrganizers!.values).toEqual([5, 10, 10]);
+    expect(m.returningOrganizers!.values).toEqual([0, 0, 0]);
+  });
+
+  it("shows no note when the bot filter worked, with or without the mode set", () => {
+    expect(by(buildCoreWeekly({ ...base, posthog: ph("filtered") })).visitors!.details).toBeUndefined();
+    expect(by(buildCoreWeekly({ ...base, posthog: ph() })).visitors!.details).toBeUndefined();
+  });
+
+  it("blanks only visitors, not the banner, when even the plain visitor query failed", () => {
+    const core = buildCoreWeekly({ ...base, posthog: ph("unavailable") });
+    const m = by(core);
+    expect(core.posthogAvailable).toBe(true);
+    expect(m.visitors!.values).toEqual([null, null, null]);
+    expect(m.visitors!.trend).toBe("flat");
+    expect(m.sheetsCreated!.values).toEqual([5, 10, 10]);
+  });
+});
+
 describe("PostHog team filter", () => {
   it("only lets UUIDs and plain emails into the query", () => {
     const sql = coreTeamFilterSql(
