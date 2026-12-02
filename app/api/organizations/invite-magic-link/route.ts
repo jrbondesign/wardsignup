@@ -3,7 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase-admin";
 import { consumeActionRate } from "@/lib/rate-limit";
 import { consumeEmailKeyRate, consumeOwnedEmailSlot, releaseOwnedEmailSlot } from "@/lib/email-send";
 import { magicLinkDedupeBuckets, normalizeEmail } from "@/lib/email-throttle";
-import { getBrandFromHost } from "@/lib/brand";
+import { getBrandFromHost, trustedAuthOriginFromRequest } from "@/lib/brand";
 import { magicLinkEmailFrom } from "@/lib/brand/email-from";
 import { deliverEmail, hasEmailProviderConfigured, retryDeliver } from "@/lib/email-deliver";
 import { cutoverBlocksNewLogin } from "@/lib/email-cutover";
@@ -21,18 +21,6 @@ function parseJsonBody(raw: string): { token?: unknown } | null {
   } catch {
     return null;
   }
-}
-
-function requestOrigin(request: NextRequest): string {
-  const host =
-    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ??
-    request.headers.get("host")?.split(",")[0]?.trim() ??
-    "";
-  const proto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ??
-    (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-  if (!host) return "";
-  return `${proto}://${host}`;
 }
 
 function hashToken(token: string): string {
@@ -137,7 +125,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, delivery: "unconfirmed" });
     }
 
-    const origin = requestOrigin(request);
+    const origin = (trustedAuthOriginFromRequest(request) ?? brand.siteUrl).replace(/\/$/, "");
     if (!origin) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }

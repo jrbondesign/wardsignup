@@ -167,3 +167,24 @@ it("lets only one of two concurrent accept requests call generateLink", async ()
   expect(generateLink).toHaveBeenCalledTimes(1);
   expect(deliverEmail).toHaveBeenCalledTimes(1);
 });
+
+function previewReq() {
+  return new NextRequest("https://wardsignup-git-preview.vercel.app/api/organizations/invite-magic-link", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      host: "wardsignup-git-preview.vercel.app",
+      "x-forwarded-proto": "https",
+    },
+    body: JSON.stringify({ token: "invite-token" }),
+  });
+}
+
+it("uses the brand site URL, not a preview host, as the sign in callback", async () => {
+  const res = await POST(previewReq());
+  expect(res.status).toBe(200);
+  expect(generateLink).toHaveBeenCalledTimes(1);
+  const options = generateLink.mock.calls[0][0].options;
+  expect(options.redirectTo).toMatch(/^https:\/\/wardsignup\.com\/auth\/callback/);
+  expect(options.redirectTo).not.toContain("vercel.app");
+});
