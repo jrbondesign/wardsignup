@@ -3,6 +3,7 @@ import { revalidateEventPage } from "@/lib/event-page-cache";
 import { getAuthFromRequest } from "@/lib/auth";
 import { userCanAdminCampaign } from "@/lib/campaign-access";
 import { createServiceRoleClient } from "@/lib/supabase-admin";
+import { extensionForImageMime, sniffImageMime } from "@/lib/image-magic";
 import type { Campaign } from "@/lib/types";
 import { isCoverImageEnabledForOrg } from "@/lib/cover-image-feature";
 import { EVENT_MEDIA_BUCKET, eventMediaPath, removeCoverIfUnreferenced } from "@/lib/event-media";
@@ -91,18 +92,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 5. Build storage path
-    const ext =
-      file.type === "image/jpeg" ? "jpg"
-      : file.type === "image/png" ? "png"
-      : "webp";
+    // 5. Build storage path. Check the file bytes match the declared type
+    // before anything is stored (the browser supplied type is not trusted).
+    const bytes = await file.arrayBuffer();
+    const sniffed = sniffImageMime(new Uint8Array(bytes));
+    if (!sniffed || sniffed !== file.type) {
+      return NextResponse.json(
+        { error: "File contents do not match the declared image type" },
+        { status: 400 }
+      );
+    }
+    const ext = extensionForImageMime(sniffed);
     const storagePath =
       uploadType === "logo"
         ? `${user.id}/logo.${ext}`
         : `${user.id}/events/${eventId}/cover.${ext}`;
 
     // 6. Upload to Supabase Storage (service role for consistency with codebase patterns)
-    const bytes = await file.arrayBuffer();
     const { error: uploadErr } = await admin.storage
       .from(BUCKET)
       .upload(storagePath, bytes, {

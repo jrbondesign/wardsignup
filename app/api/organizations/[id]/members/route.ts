@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthFromRequest } from "@/lib/auth";
 import { userIsAcceptedOrgMember } from "@/lib/campaign-access";
-import { getBrandFromHost, inviteEmailFrom, publicSiteOriginFromRequest } from "@/lib/brand";
+import { getBrandFromHost, inviteEmailFrom, trustedAuthOriginFromRequest } from "@/lib/brand";
 import { escapeHtml } from "@/lib/html-escape";
 import { hasEmailProviderConfigured } from "@/lib/email-deliver";
 import { sendGuardedEmail } from "@/lib/email-send";
@@ -303,7 +303,7 @@ export async function POST(
       }
     }
 
-    const siteOrigin = publicSiteOriginFromRequest(request);
+    const siteOrigin = (trustedAuthOriginFromRequest(request) ?? hostBrand.siteUrl).replace(/\/$/, "");
     const acceptUrl = `${siteOrigin}/orgs/accept?token=${encodeURIComponent(token)}`;
     const orgNameEsc = escapeHtml(org.name);
     const inviterEsc = escapeHtml(user.email ?? "an organizer");

@@ -12,7 +12,7 @@ jest.mock("@/lib/campaign-access", () => ({ userIsAcceptedOrgMember: jest.fn() }
 jest.mock("@/lib/brand", () => ({
   getBrandFromHost: jest.fn(() => ({ id: "wardsignup", name: "WardSignup" })),
   inviteEmailFrom: jest.fn(() => "WardSignup <hello@example.com>"),
-  publicSiteOriginFromRequest: jest.fn(() => "https://wardsignup.com"),
+  trustedAuthOriginFromRequest: jest.fn(() => "https://wardsignup.com"),
 }));
 jest.mock("@/lib/email-deliver", () => ({ hasEmailProviderConfigured: jest.fn(() => true) }));
 jest.mock("@/lib/email-send", () => ({ sendGuardedEmail: jest.fn() }));
