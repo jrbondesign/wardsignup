@@ -137,6 +137,8 @@ describe("single session sheet (rsvp)", () => {
     expect(within(c).getByRole("button", { name: "Not you?" })).toBeInTheDocument();
     expect(within(c).getByRole("button", { name: "Edit details" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("sarah.bennett@gmail.com");
+    // Name and masked email stay out of session replay and click capture.
+    expect(c).toHaveClass("ph-no-capture");
     expect(nameField()).toBeNull();
     expect(screen.queryByPlaceholderText("you@example.com")).toBeNull();
     // The note is a fresh, empty field.
@@ -167,6 +169,8 @@ describe("single session sheet (rsvp)", () => {
     expect(screen.getByPlaceholderText("you@example.com")).toHaveValue(SARAH.email);
     expect(screen.getByPlaceholderText("(555) 123-4567")).toHaveValue(SARAH.phone);
     expect(within(card()!).queryByRole("button", { name: "Edit details" })).toBeNull();
+    // The button that was tapped is gone, so focus moves into the name field instead of dropping to the page.
+    expect(document.activeElement).toBe(nameField());
 
     fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: "sarah.new@gmail.com" } });
     fireEvent.change(screen.getByPlaceholderText("(555) 123-4567"), { target: { value: "" } });
@@ -267,6 +271,7 @@ describe("sessions and spots sheet (modal)", () => {
     expect(screen.queryByPlaceholderText("John Doe")).toBeNull();
     fireEvent.click(within(c).getByRole("button", { name: "Edit details" }));
     expect(screen.getByPlaceholderText("John Doe")).toHaveValue(SARAH.name);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("John Doe"));
     expect(screen.getByPlaceholderText("john@example.com")).toHaveValue(SARAH.email);
     expect(screen.getByPlaceholderText("(555) 123-4567")).toHaveValue(SARAH.phone);
   });
@@ -406,5 +411,22 @@ describe("what it never touches", () => {
     const sent = JSON.stringify(mockPosthog.capture.mock.calls);
     expect(sent).not.toContain("sarah.bennett");
     expect(sent).not.toContain("Bennett");
+  });
+});
+
+describe("email hint next to the card", () => {
+  it("is hidden while a saved email shows, because the card already promises the reminder", async () => {
+    save();
+    await renderPage(rsvpPage("2099-01-10"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    expect(screen.getByPlaceholderText("you@example.com")).toHaveValue(SARAH.email);
+    expect(screen.queryByTestId("signer-email-hint")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: "" } });
+    expect(screen.getByTestId("signer-email-hint")).toBeInTheDocument();
+  });
+
+  it("still shows on a first visit", async () => {
+    await renderPage(rsvpPage("2099-01-10"));
+    expect(screen.getByTestId("signer-email-hint")).toBeInTheDocument();
   });
 });

@@ -21,7 +21,7 @@ export function useRememberedSigner(h: Pick<EventPageState, "setFormData" | "set
   const { setFormData, setItemFormData, setCustomItem } = h;
   const [signer, setSigner] = useState<RememberedSigner | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  /** Bumps on "Not you?" so the visible name field can take focus. */
+  /** Bumps on "Not you?" and "Edit details" so the name field, once on screen, can take focus. */
   const [nameFocusKey, setNameFocusKey] = useState(0);
 
   useEffect(() => {
@@ -58,6 +58,12 @@ export function useRememberedSigner(h: Pick<EventPageState, "setFormData" | "set
     setNameFocusKey((k) => k + 1);
   }, [setFormData, setItemFormData, setCustomItem]);
 
+  /** "Edit details": show the fields and move focus into them, since the button leaves the page. */
+  const editDetails = useCallback(() => {
+    setDetailsOpen(true);
+    setNameFocusKey((k) => k + 1);
+  }, []);
+
   /**
    * Whether the detail fields show. They stay behind "Edit details" so the
    * full email is not on screen, except when there is no saved email: then
@@ -70,6 +76,7 @@ export function useRememberedSigner(h: Pick<EventPageState, "setFormData" | "set
     signer,
     detailsOpen,
     openDetails: () => setDetailsOpen(true),
+    editDetails,
     nameFocusKey,
     rememberSigner,
     forgetSigner,

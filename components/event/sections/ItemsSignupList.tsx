@@ -1,7 +1,7 @@
 "use client";
 
 import { orderBySection } from "@/components/event/event-page-shared";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { beginSubmit, finishSubmit } from "@/lib/one-submit";
 import EmailTypoHint from "@/components/EmailTypoHint";
 import SignupCaptcha from "@/components/event/SignupCaptcha";
@@ -29,7 +29,6 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
     itemFormData,
     itemSubmitting,
     items,
-    nameFocusKey,
     openDetails,
     setCustomItem,
     setExpandedItem,
@@ -44,10 +43,11 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
   const customLock = useRef(false);
   const itemNameRef = useRef<HTMLInputElement | null>(null);
   const customNameRef = useRef<HTMLInputElement | null>(null);
-  // "Not you?" empties the fields and leaves the name ready for the next person.
+  // Once the name field is on screen (after "Not you?" or "Edit details") it takes focus, in the form the person tapped.
+  const [focusReq, setFocusReq] = useState<{ form: "item" | "custom" } | null>(null);
   useEffect(() => {
-    if (nameFocusKey > 0) (itemNameRef.current ?? customNameRef.current)?.focus();
-  }, [nameFocusKey]);
+    if (focusReq) (focusReq.form === "item" ? itemNameRef : customNameRef).current?.focus();
+  }, [focusReq]);
   const itemFieldsVisible = fieldsVisible(true);
   const customFieldsVisible = fieldsVisible(false);
   const showCustomItems = customItemsAllowed(event);
@@ -193,8 +193,18 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
                         name={itemFormData.name.trim() || signer.name}
                         email={itemFormData.email}
                         showReminderLine={false}
-                        onNotYou={forgetSigner}
-                        onEdit={itemFieldsVisible ? undefined : openDetails}
+                        onNotYou={() => {
+                          forgetSigner();
+                          setFocusReq({ form: "item" });
+                        }}
+                        onEdit={
+                          itemFieldsVisible
+                            ? undefined
+                            : () => {
+                                openDetails();
+                                setFocusReq({ form: "item" });
+                              }
+                        }
                       />
                     )}
                     {itemFieldsVisible && (
@@ -315,8 +325,18 @@ export default function ItemsSignupList({ ctx }: { ctx: EventPageView }) {
               name={customItem.name.trim() || signer.name}
               email=""
               showReminderLine={false}
-              onNotYou={forgetSigner}
-              onEdit={customFieldsVisible ? undefined : openDetails}
+              onNotYou={() => {
+                forgetSigner();
+                setFocusReq({ form: "custom" });
+              }}
+              onEdit={
+                customFieldsVisible
+                  ? undefined
+                  : () => {
+                      openDetails();
+                      setFocusReq({ form: "custom" });
+                    }
+              }
             />
           )}
           {customFieldsVisible && (

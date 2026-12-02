@@ -24,12 +24,12 @@ export default function SignupFormModal({ ctx }: { ctx: EventPageView }) {
     emailInputRef,
     handleNudgeAdd,
     handleNudgeSkip,
+    editDetails,
     fieldsVisible,
     forgetSigner,
     handleSignup,
     nameFocusKey,
     nudgeOpen,
-    openDetails,
     selectedSessions,
     sessions,
     setError,
@@ -98,7 +98,7 @@ export default function SignupFormModal({ ctx }: { ctx: EventPageView }) {
               email={formData.email}
               showReminderLine={signerEmailHint(sessions, signupSessionIds) === SIGNER_EMAIL_HINT_DATED}
               onNotYou={forgetSigner}
-              onEdit={showFields ? undefined : openDetails}
+              onEdit={showFields ? undefined : editDetails}
             />
           )}
           {showFields && (
@@ -123,7 +123,8 @@ export default function SignupFormModal({ ctx }: { ctx: EventPageView }) {
               placeholder="john@example.com"
               className="w-full text-sm text-[#0D2B35] px-[16px] py-[12px] border-[1.5px] border-[rgba(14,150,176,0.22)] rounded-xl outline-none transition-all focus:border-[#0E96B0] focus:shadow-[0_0_0_3px_rgba(14,150,176,0.12)] placeholder:text-[#5A8399]/70" />
             <EmailTypoHint email={formData.email} onAccept={(fixed) => setFormData({ ...formData, email: fixed })} />
-            {!nudgeOpen && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}
+{/* The card above already says a reminder will go to the saved email, so the "add your email" nudge would contradict it. Hide it while the reminder card is open, too. */}
+            {!nudgeOpen && !(signer && formData.email.trim()) && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}
           </div>
           <div>
             <label className="block text-[13px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1.5">

@@ -23,7 +23,8 @@ export default function RememberedSignerCard({
   return (
     <div
       data-testid="remembered-signer-card"
-      className="bg-[#E6F7FB] border border-[#0E96B0]/15 rounded-xl p-4"
+      // The name and masked email are personal: keep them out of session replay and click capture.
+      className="ph-no-capture bg-[#E6F7FB] border border-[#0E96B0]/15 rounded-xl p-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
