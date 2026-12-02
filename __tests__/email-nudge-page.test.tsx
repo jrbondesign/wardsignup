@@ -100,11 +100,13 @@ describe("email nudge on the public event page", () => {
     expect(mockPosthog.getFeatureFlag).toHaveBeenCalledTimes(1);
     expect(mockPosthog.getFeatureFlag).toHaveBeenCalledWith("email-capture-next");
     expect(screen.getByText(EMAIL_NUDGE_COPY.title)).toBeInTheDocument();
+    expect(screen.queryByTestId("signer-email-hint")).not.toBeInTheDocument();
     expect(bulkCalls()).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: EMAIL_NUDGE_COPY.addButton }));
     expect(screen.queryByText(EMAIL_NUDGE_COPY.title)).not.toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByPlaceholderText("you@example.com"));
+    expect(screen.getByTestId("signer-email-hint")).toBeInTheDocument();
 
     // Once per signup: submitting again (still no email) goes straight through.
     await fillNameAndSubmit();

@@ -151,7 +151,7 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
                 className="w-full text-sm text-[#0D2B35] px-[16px] py-[12px] border-[1.5px] border-[rgba(14,150,176,0.22)] rounded-xl outline-none transition-all focus:border-[#0E96B0] focus:shadow-[0_0_0_3px_rgba(14,150,176,0.12)] placeholder:text-[#5A8399]/70"
                 disabled={submitting} />
               <EmailTypoHint email={formData.email} onAccept={(fixed) => setFormData({ ...formData, email: fixed })} />
-              <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />
+              {!nudgeOpen && <SignerEmailHint text={signerEmailHint(sessions, signupSessionIds)} />}
             </div>
             <div>
               <label className="block text-[13px] font-semibold text-[#2E5566] tracking-[0.2px] mb-1.5">
@@ -181,7 +181,7 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
             <SignupCaptcha captcha={slotCaptcha} action="event_signup" />
             {nudgeOpen && <EmailNudgePrompt onAdd={handleNudgeAdd} onSkip={handleNudgeSkip} disabled={submitting} />}
             <button type="submit" disabled={submitting}
-              className="w-full text-base font-semibold px-4 py-[15px] rounded-xl text-white bg-gradient-to-br from-[#22C8D8] via-[#0E96B0] to-[#08647E] shadow-[0_6px_20px_rgba(14,150,176,0.38)] hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(14,150,176,0.45)] active:translate-y-0 transition-all disabled:opacity-60 disabled:cursor-default disabled:translate-y-0">
+              className="w-full text-sm font-semibold px-4 py-3 rounded-xl bg-[#0E96B0] text-white disabled:opacity-60 disabled:cursor-default transition-all">
               {submitting ? "Signing up…" : "Sign Up"}
             </button>
           </form>

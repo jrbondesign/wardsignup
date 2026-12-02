@@ -118,7 +118,7 @@ describe("appointment slot select and full sheet", () => {
     fireEvent.click(await screen.findByRole("button", { name: /12:30/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByPlaceholderText("John Doe"), { target: { value: "Example Neighbor" } });
-    const submit = screen.getByRole("button", { name: "Sign Up for 1 Session" });
+    const submit = screen.getByRole("button", { name: "Sign Up" });
     fireEvent.click(submit);
     fireEvent.click(submit);
     await waitFor(() => expect(posts("/api/signups/bulk")).toHaveLength(1));
