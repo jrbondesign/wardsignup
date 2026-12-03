@@ -30,7 +30,7 @@ import { focusDateRangeCalendar, focusTimeRow } from "@/lib/utils";
 import {
   CREATE_DATE_RANGE_CALENDAR_ID,
 } from "@/lib/date-range-selection";
-import { generateSpotsSessions } from "@/lib/spots-session-generator";
+import { generateSpotsSessions, labelsOnButNoneApply } from "@/lib/spots-session-generator";
 import { applyPreset, getAlternateRsvpDescription } from "@/lib/event-presets";
 import { getEventTemplate, type TemplateKey } from "@/lib/event-template-data";
 import { templateCoverAssetForCreate, uploadTemplateCover } from "@/lib/apply-template-cover";
@@ -313,6 +313,10 @@ export default function UnifiedCreateForm({ initialTemplateKey, onDirtyChange, o
           return;
         }
       }
+      if (labelsOnButNoneApply(state)) {
+        setError("Add at least one slot label, or turn labels off");
+        return;
+      }
       plannedSpotsSessions = generateSpotsSessions(state);
       if (plannedSpotsSessions.length === 0) {
         setError("No slots would be created. Please check the date range, weekdays, and time window.");
@@ -320,7 +324,7 @@ export default function UnifiedCreateForm({ initialTemplateKey, onDirtyChange, o
       }
       if (plannedSpotsSessions.length > MAX_SESSIONS_PER_EVENT) {
         setError(
-          `This schedule makes ${plannedSpotsSessions.length} slots, and an event can have up to ${MAX_SESSIONS_PER_EVENT}. Try a shorter date range or longer slots.`
+          `This schedule makes ${plannedSpotsSessions.length} slots, and an event can have up to ${MAX_SESSIONS_PER_EVENT}. Try a shorter date range, longer slots, or fewer labels.`
         );
         return;
       }

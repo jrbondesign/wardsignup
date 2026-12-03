@@ -116,3 +116,23 @@ describe("flyer labeled slots", () => {
     expect(planCell([one("Elders")], 5).scale).toBe(1);
   });
 });
+
+import { labelsOnButNoneApply } from "@/lib/spots-session-generator";
+import { groupSessionsByDate } from "@/lib/flyer-calendar";
+
+describe("follow ups", () => {
+  const range = { spotsDateMode: "range" as const, spotsRangeStart: "2026-12-24", spotsRangeEnd: "2026-12-26", spotsStartTime: "17:00" };
+  it("flags labels on with none applying", () => {
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: true }))).toBe(true);
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: true, spotsLabels: ["  "] }))).toBe(true);
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: true, spotsLabelMode: "perDay", spotsDayLabels: { "2026-12-25": [] } }))).toBe(true);
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: true, spotsLabelMode: "perDay", spotsDayLabels: { "2026-12-25": ["Elders"] } }))).toBe(false);
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: true, spotsLabels: ["Elders"] }))).toBe(false);
+    expect(labelsOnButNoneApply(base({ ...range, spotsLabelsOn: false }))).toBe(false);
+  });
+  it("flyer breaks same time ties by sort_order", () => {
+    const mk = (id: string, time: string, sort_order: number | null) => ({ id, session_date: "2026-12-25", time, end_time: null, capacity: 2, sort_order });
+    const m = groupSessionsByDate([mk("c", "17:00", 2), mk("a", "17:00", 1), mk("early", "09:00", 9)], { year: 2026, month: 12 });
+    expect(m.get("2026-12-25")!.map((s) => s.id)).toEqual(["early", "a", "c"]);
+  });
+});

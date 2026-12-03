@@ -165,7 +165,7 @@ export default function FlyerPage({
             supabase
               .from("sessions")
               .select(
-                "id, campaign_id, day_of_week, time, end_time, session_date, capacity, location, notes, label, created_at, updated_at"
+                "id, campaign_id, day_of_week, time, end_time, session_date, capacity, location, notes, label, sort_order, created_at, updated_at"
               )
               .eq("campaign_id", eventId)
               .order("session_date", { ascending: true, nullsFirst: false })

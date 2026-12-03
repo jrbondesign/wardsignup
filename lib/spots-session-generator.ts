@@ -178,6 +178,12 @@ export function labelsForDate(state: CreateFormState, date: string): string[] {
   return cleanLabels(state.spotsLabelMode === "perDay" ? state.spotsDayLabels[date] ?? [] : state.spotsLabels);
 }
 
+/** True when labels are on but no date in the schedule would get one. */
+export function labelsOnButNoneApply(state: CreateFormState): boolean {
+  if (!state.spotsLabelsOn || state.spotsSlots.length > 0) return false;
+  return !buildDayWindows(state).some((w) => labelsForDate(state, w.date).length > 0);
+}
+
 // ── helpers ────────────────────────────────────────────────────────────────
 
 function parseIso(s: string): Date {
