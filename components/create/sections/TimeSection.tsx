@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import TimeInput, { TimeRangeRow, TimeTextLabel } from "@/components/TimeInput";
 import DateRangePicker from "@/components/DateRangePicker";
 import EventDatesPicker from "@/components/create/EventDatesPicker";
+import SlotLabelsEditor from "@/components/create/SlotLabelsEditor";
 import SlotEditor, { type SlotRow } from "@/components/create/SlotEditor";
 import {
   CREATE_EVENT_TIMES_ROW_ID,
@@ -502,6 +503,8 @@ function SpotsTime({
           </div>
         )}
       </div>
+
+      {state.spotsSlots.length === 0 && <SlotLabelsEditor state={state} set={set} />}
 
       {!isSpecific && <BlockedDates state={state} set={set} />}
     </section>

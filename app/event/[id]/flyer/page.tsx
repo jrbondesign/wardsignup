@@ -165,7 +165,7 @@ export default function FlyerPage({
             supabase
               .from("sessions")
               .select(
-                "id, campaign_id, day_of_week, time, end_time, session_date, capacity, location, notes, created_at, updated_at"
+                "id, campaign_id, day_of_week, time, end_time, session_date, capacity, location, notes, label, created_at, updated_at"
               )
               .eq("campaign_id", eventId)
               .order("session_date", { ascending: true, nullsFirst: false })
@@ -735,6 +735,7 @@ const CALENDAR_CSS = `
   .flyer-cal-day { font-family: var(--font-dm-serif), Georgia, serif; font-size: 12px; color: #0D2B35; line-height: 1.1; }
   .flyer-cal-cell.out .flyer-cal-day { color: #b7c9d1; }
   .flyer-cal-session + .flyer-cal-session { margin-top: 3px; }
+  .flyer-cal-label { font-size: calc(8px * var(--s, 1)); font-weight: 700; color: #08647E; line-height: 1.2; margin-top: 1px; overflow-wrap: anywhere; }
   .flyer-cal-time { font-size: calc(7.5px * var(--s, 1)); font-weight: 600; color: #0D2B35; line-height: 1.2; margin: 1px 0 2px; }
   .flyer-cal-kicker { font-size: calc(6.5px * var(--s, 1)); font-weight: 650; color: #5A8399; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.2; }
   .flyer-cal-person { font-size: calc(7.5px * var(--s, 1)); line-height: 1.2; color: #2E5566; padding-top: 1px; overflow-wrap: anywhere; }
