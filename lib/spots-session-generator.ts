@@ -105,6 +105,15 @@ export function generateSpotsSessions(state: CreateFormState): GeneratedSession[
   const capacity = Math.max(1, state.spotsCapacity || 1);
   const sessions: GeneratedSession[] = [];
 
+  const push = (date: string, s: GeneratedSession) => {
+    const labels = labelsForDate(state, date);
+    if (labels.length === 0) {
+      sessions.push(s);
+      return;
+    }
+    for (const label of labels) sessions.push({ ...s, label });
+  };
+
   for (const w of windows) {
     if (!w.start) continue;
     const dow = parseIso(w.date).getDay();
@@ -122,7 +131,7 @@ export function generateSpotsSessions(state: CreateFormState): GeneratedSession[
       while (slot + dur <= endMin) {
         // Slots that start after midnight belong to the next date.
         const afterMidnight = slot >= 1440;
-        sessions.push({
+        push(w.date, {
           day_of_week: afterMidnight ? nextDow : dow,
           time: fromMinutes(slot % 1440),
           end_time: fromMinutes((slot + dur) % 1440),
@@ -134,7 +143,7 @@ export function generateSpotsSessions(state: CreateFormState): GeneratedSession[
         slot += dur;
       }
     } else {
-      sessions.push({
+      push(w.date, {
         day_of_week: dow,
         time: w.start,
         end_time: w.end || null,
@@ -147,6 +156,26 @@ export function generateSpotsSessions(state: CreateFormState): GeneratedSession[
   }
 
   return sessions;
+}
+
+/** Clean, de-duplicated (case insensitive) label list, original casing kept. */
+export function cleanLabels(labels: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of labels) {
+    const l = raw.trim().replace(/\s+/g, " ");
+    const k = l.toLowerCase();
+    if (!l || seen.has(k)) continue;
+    seen.add(k);
+    out.push(l);
+  }
+  return out;
+}
+
+/** Labels that apply to a date: empty when labels are off or class slots are used. */
+export function labelsForDate(state: CreateFormState, date: string): string[] {
+  if (!state.spotsLabelsOn || state.spotsSlots.length > 0) return [];
+  return cleanLabels(state.spotsLabelMode === "perDay" ? state.spotsDayLabels[date] ?? [] : state.spotsLabels);
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────

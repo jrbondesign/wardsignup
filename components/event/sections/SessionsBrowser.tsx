@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleSignupNote } from "@/lib/slot-labels";
 import { DAYS, orderSessionsBySection } from "@/components/event/event-page-shared";
 import { Fragment } from "react";
 import { formatTime, nextDaySuffix, spansMultipleDays } from "@/lib/utils";
@@ -231,8 +232,8 @@ export default function SessionsBrowser({ ctx }: { ctx: EventPageView }) {
                               {sig.guest_names?.length > 0 && (
                                 <span className="text-[#5A8399]"> +{sig.guest_names.length}</span>
                               )}
-                              {sig.signup_note && (
-                                <span className="text-[#5A8399]"> · {sig.signup_note}</span>
+                              {visibleSignupNote(sig.signup_note, session.label) && (
+                                <span className="text-[#5A8399]"> · {visibleSignupNote(sig.signup_note, session.label)}</span>
                               )}
                             </div>
                           ))}

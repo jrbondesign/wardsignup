@@ -1,3 +1,4 @@
+import { visibleSignupNote } from "@/lib/slot-labels";
 import {
   buildMonthGrid,
   filledSummary,
@@ -105,7 +106,8 @@ export function FlyerMonthSheet({
                 const plan = isOrganizer
                   ? planCell(
                       rows.map((r) => ({
-                        people: r.people.map((p) => personText(p)),
+                        label: r.s.label,
+                        people: r.people.map((p) => personText(p, r.s.label)),
                         openLines: r.lines,
                       })),
                       weeks.length,
@@ -126,6 +128,7 @@ export function FlyerMonthSheet({
                         : coarseStatusLabel(s.capacity, filled);
                       return (
                         <div key={s.id} className="flyer-cal-session" data-testid="flyer-session">
+                          {s.label?.trim() && <div className="flyer-cal-label" data-testid="flyer-slot-label">{s.label.trim()}</div>}
                           <div className="flyer-cal-time">{timeWindowLabel(s)}</div>
                           {isOrganizer ? (
                             <>
@@ -134,7 +137,7 @@ export function FlyerMonthSheet({
                                 <div key={p.id} className="flyer-cal-person">
                                   <span className="flyer-cal-name">{p.member_name}</span>
                                   {p.guest_names.length > 0 && <span className="flyer-cal-tag"> +{p.guest_names.length}</span>}
-                                  {p.signup_note && <span className="flyer-cal-tag"> · {p.signup_note}</span>}
+                                  {visibleSignupNote(p.signup_note, s.label) && <span className="flyer-cal-tag"> · {visibleSignupNote(p.signup_note, s.label)}</span>}
                                 </div>
                               ))}
                               {plan.collapseLines
@@ -167,6 +170,7 @@ function exactPublicCounts_(organizerSignups: OrganizerSignup[] | null, exactPub
   return organizerSignups !== null || exactPublicCounts;
 }
 
-function personText(p: OrganizerSignup): string {
-  return `${p.member_name}${p.guest_names.length > 0 ? ` +${p.guest_names.length}` : ""}${p.signup_note ? ` · ${p.signup_note}` : ""}`;
+function personText(p: OrganizerSignup, label?: string | null): string {
+  const note = visibleSignupNote(p.signup_note, label);
+  return `${p.member_name}${p.guest_names.length > 0 ? ` +${p.guest_names.length}` : ""}${note ? ` · ${note}` : ""}`;
 }

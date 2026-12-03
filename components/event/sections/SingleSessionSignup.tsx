@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleSignupNote } from "@/lib/slot-labels";
 import SignupCaptcha from "@/components/event/SignupCaptcha";
 import { useEffect, useRef } from "react";
 import { beginSubmit, finishSubmit } from "@/lib/one-submit";
@@ -78,8 +79,8 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
                     {sig.guest_names?.length > 0 && (
                       <span className="text-[#5A8399]"> +{sig.guest_names.length}</span>
                     )}
-                    {sig.signup_note && (
-                      <span className="text-[#5A8399]"> · {sig.signup_note}</span>
+                    {visibleSignupNote(sig.signup_note, singleSession?.label) && (
+                      <span className="text-[#5A8399]"> · {visibleSignupNote(sig.signup_note, singleSession?.label)}</span>
                     )}
                   </div>
                 ))}
@@ -96,6 +97,7 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
               </svg>
               <span>
+                {singleSession.label && <span className="font-semibold text-[#0D2B35]">{singleSession.label}{" · "}</span>}
                 {singleSession.session_date
                   ? (() => { const [y,m,d] = singleSession.session_date!.split("-").map(Number); return new Date(y, m-1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }); })()
                   : DAYS[singleSession.day_of_week]}
@@ -123,8 +125,8 @@ export default function SingleSessionSignup({ ctx }: { ctx: EventPageView }) {
                     {sig.guest_names?.length > 0 && (
                       <span className="text-[#5A8399]"> +{sig.guest_names.length}</span>
                     )}
-                    {sig.signup_note && (
-                      <span className="text-[#5A8399]"> · {sig.signup_note}</span>
+                    {visibleSignupNote(sig.signup_note, singleSession?.label) && (
+                      <span className="text-[#5A8399]"> · {visibleSignupNote(sig.signup_note, singleSession?.label)}</span>
                     )}
                   </div>
                 ))}

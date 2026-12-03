@@ -6,6 +6,7 @@ export interface FlyerSession {
   time: string;
   end_time: string | null;
   capacity: number;
+  label?: string | null;
 }
 
 export interface FlyerSignup {
@@ -245,6 +246,8 @@ export function monthsForOption(choice: MonthChoiceOrAuto, sessions: Pick<FlyerS
 }
 
 export interface CellPlanSession {
+  /** Slot label shown above the time. */
+  label?: string | null;
   /** Text of each signed up person line (name, +N, note). */
   people: string[];
   openLines: number;
@@ -268,6 +271,7 @@ export function planCell(sessions: CellPlanSession[], weekCount: number): CellPl
     let h = 0;
     for (const s of sessions) {
       h += 11 * scale;
+      if (s.label && s.label.trim()) h += 9 * scale;
       if (s.people.length > 0) h += 9 * scale;
       for (const p of s.people) h += Math.max(1, Math.ceil(p.length / charsPerLine)) * 9.5 * scale;
       if (s.openLines > 0) h += collapse ? 9.5 * scale : s.openLines * 15 * scale;

@@ -44,6 +44,8 @@ export type SpotsDateMode = "range" | "specific";
 /** A named, section-grouped slot offered on every picked spots date (e.g. a
  *  class). `capacity` null = unlimited. When `spotsSlots` is non-empty the
  *  generator emits one session per (date × slot) instead of time-only slots. */
+export type SpotsLabelMode = "every" | "perDay";
+
 export type SlotDraft = {
   label: string;
   section?: string;
@@ -89,6 +91,12 @@ export interface CreateFormState {
    *  non-empty, each date holds these slots (e.g. classes) instead of a single
    *  time-only slot. Only used in "specific" date mode. */
   spotsSlots: SlotDraft[];
+  /** Optional slot titles (stored in sessions.label). Off by default. */
+  spotsLabelsOn: boolean;
+  /** "every" = same labels on every date; "perDay" = labels chosen per date. */
+  spotsLabelMode: SpotsLabelMode;
+  spotsLabels: string[];
+  spotsDayLabels: Record<string, string[]>;
   /** rsvp + multi-day: create exactly 1 session for the whole range. */
   singleSessionForEntireEvent: boolean;
 
@@ -186,6 +194,10 @@ export const INITIAL_FORM_STATE: CreateFormState = {
   spotsCapacity: 1,
   spotsCustomizePerSession: false,
   spotsSlots: [],
+  spotsLabelsOn: false,
+  spotsLabelMode: "every",
+  spotsLabels: [],
+  spotsDayLabels: {},
   singleSessionForEntireEvent: false,
 
   location: "",
@@ -247,6 +259,10 @@ export const SPOTS_SCHEDULE_FIELDS: ReadonlyArray<keyof CreateFormState> = [
   "spotsSlotDuration",
   "spotsCapacity",
   "spotsSlots",
+  "spotsLabelsOn",
+  "spotsLabelMode",
+  "spotsLabels",
+  "spotsDayLabels",
 ];
 
 /** Field names that, when changed, mark the items list as user-edited. */
@@ -317,6 +333,13 @@ export function validateForSubmit(state: CreateFormState): ValidationResult {
       }
     } else if (state.spotsCapacity <= 0) {
       errors.push("Set a capacity per slot");
+    }
+    if (state.spotsLabelsOn && state.spotsSlots.length === 0) {
+      const any =
+        state.spotsLabelMode === "every"
+          ? state.spotsLabels.some((l) => l.trim())
+          : Object.values(state.spotsDayLabels).some((l) => l.some((x) => x.trim()));
+      if (!any) errors.push("Add at least one slot label, or turn labels off");
     }
   }
 
