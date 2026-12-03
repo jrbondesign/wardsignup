@@ -6,6 +6,9 @@ import {
   isUnlimited,
   monthLabel,
   openSpots,
+  coarseStatusLabel,
+  openLinesLabel,
+  planCell,
   publicStatusLabel,
   sessionFilled,
   sessionsInMonth,
@@ -30,6 +33,7 @@ export function FlyerMonthSheet({
   organizerSignups,
   description,
   showCapacityPublicly,
+  exactPublicCounts,
   header,
   footer,
 }: {
@@ -37,14 +41,17 @@ export function FlyerMonthSheet({
   view: FlyerView;
   sessions: FlyerSession[];
   signups: FlyerSignup[];
-  organizerSignups: OrganizerSignup[];
+  /** Null when the viewer is not an organizer. */
+  organizerSignups: OrganizerSignup[] | null;
   description: string | null;
   showCapacityPublicly: boolean;
+  /** True when counts include guests (organizer data loaded, or show_signups_publicly is on). */
+  exactPublicCounts: boolean;
   header: (info: { contact: string | null; meta: string }) => React.ReactNode;
   footer: React.ReactNode;
 }) {
   const isOrganizer = view === "organizer";
-  const countSource: { session_id: string; guest_names?: string[] | null }[] = isOrganizer ? organizerSignups : signups;
+  const countSource: { session_id: string; guest_names?: string[] | null }[] = organizerSignups ?? signups;
   const bySession = new Map<string, { session_id: string; guest_names?: string[] | null }[]>();
   for (const s of countSource) {
     const list = bySession.get(s.session_id) ?? [];
@@ -52,7 +59,7 @@ export function FlyerMonthSheet({
     bySession.set(s.session_id, list);
   }
   const namesBySession = new Map<string, OrganizerSignup[]>();
-  if (isOrganizer) {
+  if (isOrganizer && organizerSignups) {
     for (const s of organizerSignups) {
       const list = namesBySession.get(s.session_id) ?? [];
       list.push(s);
@@ -65,7 +72,8 @@ export function FlyerMonthSheet({
   const weeks = buildMonthGrid(month);
   const shared = sharedTimeWindow(monthSessions);
   const onePerDay = [...byDate.values()].every((l) => l.length === 1);
-  const summary = isOrganizer || showCapacityPublicly ? filledSummary(monthSessions, bySession) : null;
+  const showNumbers = isOrganizer || (showCapacityPublicly && (organizerSignups !== null || exactPublicCounts));
+  const summary = showNumbers ? filledSummary(monthSessions, bySession) : null;
   const contact = firstDescriptionLine(description);
 
   const meta = [
@@ -88,15 +96,34 @@ export function FlyerMonthSheet({
             <div key={week[0].date} className="flyer-cal-week">
               {week.map((cell) => {
                 const daySessions = cell.inMonth ? byDate.get(cell.date) ?? [] : [];
+                const rows = daySessions.map((s) => {
+                  const filled = sessionFilled(bySession.get(s.id) ?? []);
+                  const people = namesBySession.get(s.id) ?? [];
+                  const open = openSpots(s.capacity, filled);
+                  return { s, filled, people, lines: isUnlimited(s.capacity) ? UNLIMITED_WRITE_IN_LINES : open };
+                });
+                const plan = isOrganizer
+                  ? planCell(
+                      rows.map((r) => ({
+                        people: r.people.map((p) => personText(p)),
+                        openLines: r.lines,
+                      })),
+                      weeks.length,
+                    )
+                  : { scale: 1, collapseLines: false };
                 return (
-                  <div key={cell.date} className={`flyer-cal-cell${cell.inMonth ? "" : " out"}`}>
+                  <div
+                    key={cell.date}
+                    className={`flyer-cal-cell${cell.inMonth ? "" : " out"}`}
+                    style={{ "--s": plan.scale } as React.CSSProperties}
+                    data-scale={plan.scale}
+                    data-collapsed={plan.collapseLines ? "true" : undefined}
+                  >
                     <div className="flyer-cal-day">{cell.day}</div>
-                    {daySessions.map((s) => {
-                      const filled = sessionFilled(bySession.get(s.id) ?? []);
-                      const people = namesBySession.get(s.id) ?? [];
-                      const open = openSpots(s.capacity, filled);
-                      const lines = isUnlimited(s.capacity) ? UNLIMITED_WRITE_IN_LINES : open;
-                      const status = publicStatusLabel(s.capacity, filled);
+                    {rows.map(({ s, filled, people, lines }) => {
+                      const status = exactPublicCounts_(organizerSignups, exactPublicCounts)
+                        ? publicStatusLabel(s.capacity, filled)
+                        : coarseStatusLabel(s.capacity, filled);
                       return (
                         <div key={s.id} className="flyer-cal-session" data-testid="flyer-session">
                           <div className="flyer-cal-time">{timeWindowLabel(s)}</div>
@@ -110,9 +137,11 @@ export function FlyerMonthSheet({
                                   {p.signup_note && <span className="flyer-cal-tag"> · {p.signup_note}</span>}
                                 </div>
                               ))}
-                              {Array.from({ length: lines }, (_, i) => (
-                                <div key={i} className="flyer-cal-line" data-testid="flyer-write-in" />
-                              ))}
+                              {plan.collapseLines
+                                ? lines > 0 && <div className="flyer-cal-more" data-testid="flyer-open-lines-text">{openLinesLabel(lines)}</div>
+                                : Array.from({ length: lines }, (_, i) => (
+                                    <div key={i} className="flyer-cal-line" data-testid="flyer-write-in" />
+                                  ))}
                             </>
                           ) : (
                             showCapacityPublicly && status && (
@@ -132,4 +161,12 @@ export function FlyerMonthSheet({
       {footer}
     </section>
   );
+}
+
+function exactPublicCounts_(organizerSignups: OrganizerSignup[] | null, exactPublicCounts: boolean): boolean {
+  return organizerSignups !== null || exactPublicCounts;
+}
+
+function personText(p: OrganizerSignup): string {
+  return `${p.member_name}${p.guest_names.length > 0 ? ` +${p.guest_names.length}` : ""}${p.signup_note ? ` · ${p.signup_note}` : ""}`;
 }

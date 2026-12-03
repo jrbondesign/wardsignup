@@ -1,6 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import {
   addMonths,
+  coarseStatusLabel,
+  defaultChoice,
+  defaultMonth,
+  monthOptions,
+  monthsForOption,
+  planCell,
   buildMonthGrid,
   filledSummary,
   firstDescriptionLine,
@@ -78,6 +84,7 @@ describe("private fields", () => {
     organizerSignups: sanitizeOrganizerSignups(dirty),
     description: "First line\nSecond line",
     showCapacityPublicly: true,
+    exactPublicCounts: true,
     header: ({ contact, meta }: { contact: string | null; meta: string }) => <div>{contact}|{meta}</div>,
     footer: null,
   });
@@ -97,5 +104,109 @@ describe("private fields", () => {
     expect(container.textContent).toContain("· Elders");
     expect(screen.getAllByTestId("flyer-write-in")).toHaveLength(2);
     expect(container.innerHTML).not.toMatch(/secret@|555-0100|tok_123/);
+  });
+});
+
+describe("empty months", () => {
+  const dated = (...dates: string[]) => dates.map((d, i) => s(`d${i}`, d));
+  it("defaults to this month when it has sessions", () => {
+    expect(defaultChoice(dated("2026-12-05"), "2026-12-03")).toBe("this");
+  });
+  it("falls to next month when this month is empty", () => {
+    expect(defaultChoice(dated("2027-01-05"), "2026-12-03")).toBe("next");
+  });
+  it("picks the first future month, else the latest, and offers it in the picker", () => {
+    expect(defaultMonth(dated("2026-09-01", "2027-03-02", "2027-05-01"), "2026-12-03")).toEqual({ year: 2027, month: 3 });
+    expect(defaultMonth(dated("2026-06-01", "2026-09-01"), "2026-12-03")).toEqual({ year: 2026, month: 9 });
+    const opts = monthOptions(dated("2027-03-02"), "2026-12-03");
+    expect(opts.map((o) => o.label)).toEqual([
+      "This month (no sessions)", "Next month (no sessions)", "This month and next (no sessions)", "March 2027",
+    ]);
+    expect(opts.slice(0, 3).every((o) => o.disabled)).toBe(true);
+    expect(defaultChoice(dated("2027-03-02"), "2026-12-03")).toBe("auto");
+    expect(monthsForOption("auto", dated("2027-03-02"), "2026-12-03")).toEqual([{ year: 2027, month: 3 }]);
+  });
+  it("prints only months that have sessions for This month and next", () => {
+    expect(monthsForOption("both", dated("2026-12-05"), "2026-12-03")).toEqual([{ year: 2026, month: 12 }]);
+    expect(monthsForOption("both", dated("2026-12-05", "2027-01-02"), "2026-12-03")).toHaveLength(2);
+  });
+  it("labels and disables only the empty choice", () => {
+    const opts = monthOptions(dated("2026-12-05"), "2026-12-03");
+    expect(opts.map((o) => [o.label, o.disabled])).toEqual([
+      ["This month", false], ["Next month (no sessions)", true], ["This month and next", false],
+    ]);
+  });
+});
+
+describe("public counts without guest data", () => {
+  const base = {
+    month: { year: 2026, month: 12 },
+    sessions: [s("a", "2026-12-01"), s("b", "2026-12-02")],
+    signups: [{ id: "1", session_id: "a", guest_names: [] }, { id: "2", session_id: "b", guest_names: [] }, { id: "3", session_id: "b", guest_names: [] }],
+    description: null,
+    showCapacityPublicly: true,
+    header: ({ meta }: { meta: string }) => <div>{meta}</div>,
+    footer: null,
+  };
+  it("shows only Open or Full and no X of Y when guest_names may be hidden", () => {
+    const { container } = render(<FlyerMonthSheet {...base} view="public" organizerSignups={null} exactPublicCounts={false} />);
+    expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.getByText("Full")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/of \d+ open|spots filled/);
+  });
+  it("keeps numbers when show_signups_publicly is on", () => {
+    const { container } = render(<FlyerMonthSheet {...base} view="public" organizerSignups={null} exactPublicCounts />);
+    expect(container.textContent).toContain("1 of 2 open");
+    expect(container.textContent).toContain("3 of 4 spots filled");
+  });
+  it("uses organizer headcounts in the Public view without rendering names", () => {
+    const org = [{ id: "1", session_id: "a", member_name: "Hidden Name", signup_note: null, guest_names: ["g"] }];
+    const { container } = render(<FlyerMonthSheet {...base} view="public" organizerSignups={org} exactPublicCounts={false} />);
+    expect(container.textContent).toContain("Full");
+    expect(container.textContent).toContain("2 of 2 open");
+    expect(container.textContent).not.toContain("Hidden Name");
+    expect(coarseStatusLabel(999, 1)).toBeNull();
+  });
+});
+
+describe("crowded cells", () => {
+  const people = (n: number) => Array.from({ length: n }, (_, i) => `Family number ${i + 1} of the ward +2 · Elders`);
+  it("shrinks before collapsing and never drops a name", () => {
+    expect(planCell([{ people: [], openLines: 2 }], 5)).toEqual({ scale: 1, collapseLines: false });
+    const mid = planCell([{ people: people(3), openLines: 3 }], 6);
+    expect(mid.scale).toBeLessThan(1);
+    const crowded = planCell([{ people: people(6), openLines: 6 }], 6);
+    expect(crowded.scale).toBe(0.64);
+  });
+  it("collapses write in lines to text only after shrinking fails, in a 6 week month", () => {
+    const org = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, session_id: "a", member_name: `Family number ${i + 1} of the ward`, signup_note: "Elders", guest_names: ["x", "y"] }));
+    const props = {
+      month: { year: 2026, month: 8 },
+      view: "organizer" as const,
+      sessions: [s("a", "2026-08-31", "17:00", "18:00", 40), s("b", "2026-08-31", "19:00", "20:00", 6)],
+      signups: [],
+      organizerSignups: org,
+      description: null,
+      showCapacityPublicly: true,
+      exactPublicCounts: true,
+      header: () => null,
+      footer: null,
+    };
+    expect(buildMonthGrid(props.month)).toHaveLength(6);
+    const { container } = render(<FlyerMonthSheet {...props} />);
+    const names = container.querySelectorAll(".flyer-cal-person");
+    expect(names).toHaveLength(6);
+    const cell = container.querySelector('[data-collapsed="true"]');
+    expect(cell).not.toBeNull();
+    expect(cell!.textContent).toMatch(/\+\d+ open lines/);
+  });
+  it("keeps all six write in lines for a capacity 6 slot in a 5 week month", () => {
+    const props = {
+      month: { year: 2026, month: 12 }, view: "organizer" as const,
+      sessions: [s("a", "2026-12-01", "17:00", "18:00", 6)], signups: [], organizerSignups: [],
+      description: null, showCapacityPublicly: true, exactPublicCounts: true, header: () => null, footer: null,
+    };
+    render(<FlyerMonthSheet {...props} />);
+    expect(screen.getAllByTestId("flyer-write-in")).toHaveLength(6);
   });
 });

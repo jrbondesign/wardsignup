@@ -15,10 +15,12 @@ import { createClientComponentClient } from "@/lib/auth";
 import { resolveEffectiveEventTimezone } from "@/lib/event-timezone";
 import {
   monthKey,
-  monthsForChoice,
+  defaultChoice,
+  monthOptions,
+  monthsForOption,
   sanitizeOrganizerSignups,
   todayInZone,
-  type MonthChoice,
+  type MonthChoiceOrAuto,
   type OrganizerSignup,
 } from "@/lib/flyer-calendar";
 import { FlyerMonthSheet, type FlyerView } from "@/components/flyer/FlyerMonthSheet";
@@ -51,6 +53,7 @@ export default function FlyerPage({
   const [event, setEvent] = useState<any>(null);
   const [eventType, setEventType] = useState<"spots" | "items" | "rsvp">("spots");
   const [showCapacityPublicly, setShowCapacityPublicly] = useState(true);
+  const [showSignupsPublicly, setShowSignupsPublicly] = useState(false);
   const [sessions, setSessions] = useState<SessionWithSignups[]>([]);
   const [items, setItems] = useState<CampaignItemWithSignups[]>([]);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -58,7 +61,7 @@ export default function FlyerPage({
   const [signupUrl, setSignupUrl] = useState("");
   const [directorySlug, setDirectorySlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [monthChoice, setMonthChoice] = useState<MonthChoice>("this");
+  const [monthChoice, setMonthChoice] = useState<MonthChoiceOrAuto | null>(null);
   const [view, setView] = useState<FlyerView>("public");
   const [organizerSignups, setOrganizerSignups] = useState<OrganizerSignup[] | null>(null);
 
@@ -115,6 +118,7 @@ export default function FlyerPage({
         setEventType(resolvedType);
         const scp = eventData.show_capacity_publicly;
         setShowCapacityPublicly(scp == null ? true : Boolean(scp));
+        setShowSignupsPublicly(eventData.show_signups_publicly === true);
 
         // Views have no FKs, so PostgREST cannot nest-embed them. Load parents +
         // public-safe signup views separately, then merge (never email/phone).
@@ -275,18 +279,15 @@ export default function FlyerPage({
     </div>
   );
 
-  const hasDatedSessions = sessions.some((s) => s.session_date);
-  if (eventType === "spots" && hasDatedSessions) {
+  const allDated = sessions.length > 0 && sessions.every((s) => s.session_date);
+  if (eventType === "spots" && allDated) {
     const isOrganizer = organizerSignups !== null;
     const activeView: FlyerView = isOrganizer ? view : "public";
     const today = todayInZone(resolveEffectiveEventTimezone(event.event_timezone));
-    const months = monthsForChoice(monthChoice, today);
+    const activeChoice = monthChoice ?? defaultChoice(sessions, today);
+    const months = monthsForOption(activeChoice, sessions, today);
     const flatSignups = sessions.flatMap((s) => (s.signups ?? []).map((x) => ({ ...x, session_id: s.id })));
-    const choices: { id: MonthChoice; label: string }[] = [
-      { id: "this", label: "This month" },
-      { id: "next", label: "Next month" },
-      { id: "both", label: "This month and next" },
-    ];
+    const choices = monthOptions(sessions, today);
     const views: { id: FlyerView; label: string }[] = isOrganizer
       ? [{ id: "organizer", label: "Organizer" }, { id: "public", label: "Public" }]
       : [];
@@ -301,7 +302,7 @@ export default function FlyerPage({
               Back to event
             </Link>
             <div className="flex items-end gap-3 flex-wrap">
-              <SegmentedControl label="Month" options={choices} value={monthChoice} onChange={setMonthChoice} />
+              <SegmentedControl label="Month" options={choices} value={activeChoice} onChange={setMonthChoice} />
               {views.length > 0 && <SegmentedControl label="View" options={views} value={activeView} onChange={setView} />}
               <button
                 type="button"
@@ -314,7 +315,7 @@ export default function FlyerPage({
           </div>
           <div className="max-w-[8.5in] mx-auto px-6 pb-3">
             <p className="text-xs text-[#5A8399] leading-snug">
-              In the print dialog, choose <strong>Save as PDF</strong> to text this sheet to the missionaries, or to keep a copy. This month and next prints as two pages.
+              In the print dialog, choose <strong>Save as PDF</strong> to share this sheet or keep a copy. This month and next prints as two pages.
             </p>
           </div>
         </div>
@@ -325,7 +326,8 @@ export default function FlyerPage({
             view={activeView}
             sessions={sessions}
             signups={flatSignups}
-            organizerSignups={organizerSignups ?? []}
+            organizerSignups={organizerSignups}
+            exactPublicCounts={showSignupsPublicly}
             description={event.description ?? null}
             showCapacityPublicly={showCapacityPublicly}
             header={({ contact, meta }) => (
@@ -728,17 +730,18 @@ const CALENDAR_CSS = `
   .flyer-cal-dow span { text-align: center; font-size: 9px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: #5A8399; }
   .flyer-cal-weeks { flex: 1 1 auto; display: grid; gap: 4px; min-height: 0; }
   .flyer-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; min-height: 0; }
-  .flyer-cal-cell { border: 1px solid rgba(14,150,176,0.18); border-radius: 6px; background: #fff; padding: 3px 4px 4px; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .flyer-cal-cell { border: 1px solid rgba(14,150,176,0.18); border-radius: 6px; background: #fff; padding: 3px 4px 4px; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: visible; }
   .flyer-cal-cell.out { background: #f7fbfc; border-color: rgba(14,150,176,0.08); }
   .flyer-cal-day { font-family: var(--font-dm-serif), Georgia, serif; font-size: 12px; color: #0D2B35; line-height: 1.1; }
   .flyer-cal-cell.out .flyer-cal-day { color: #b7c9d1; }
   .flyer-cal-session + .flyer-cal-session { margin-top: 3px; }
-  .flyer-cal-time { font-size: 7.5px; font-weight: 600; color: #0D2B35; line-height: 1.2; margin: 1px 0 2px; }
-  .flyer-cal-kicker { font-size: 6.5px; font-weight: 650; color: #5A8399; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.2; }
-  .flyer-cal-person { font-size: 7.5px; line-height: 1.2; color: #2E5566; padding-top: 1px; overflow-wrap: anywhere; }
+  .flyer-cal-time { font-size: calc(7.5px * var(--s, 1)); font-weight: 600; color: #0D2B35; line-height: 1.2; margin: 1px 0 2px; }
+  .flyer-cal-kicker { font-size: calc(6.5px * var(--s, 1)); font-weight: 650; color: #5A8399; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.2; }
+  .flyer-cal-person { font-size: calc(7.5px * var(--s, 1)); line-height: 1.2; color: #2E5566; padding-top: 1px; overflow-wrap: anywhere; }
   .flyer-cal-name { font-weight: 500; }
-  .flyer-cal-tag { font-size: 7px; font-weight: 400; color: #5A8399; }
-  .flyer-cal-line { height: 12px; border-bottom: 1px solid rgba(14,150,176,0.28); margin-top: 3px; flex: 0 0 auto; }
+  .flyer-cal-tag { font-size: calc(7px * var(--s, 1)); font-weight: 400; color: #5A8399; }
+  .flyer-cal-line { height: calc(12px * var(--s, 1)); border-bottom: 1px solid rgba(14,150,176,0.28); margin-top: calc(3px * var(--s, 1)); flex: 0 0 auto; }
+  .flyer-cal-more { font-size: calc(7px * var(--s, 1)); color: #5A8399; font-style: italic; margin-top: 2px; }
   .flyer-cal-status { margin-top: 3px; font-size: 8px; font-weight: 650; line-height: 1.2; }
   .flyer-cal-status.open { color: #1D9E75; }
   .flyer-cal-status.full { color: #dc2626; }
@@ -746,6 +749,7 @@ const CALENDAR_CSS = `
   .flyer-seg-label { font-size: 9.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #5A8399; padding-left: 4px; }
   .flyer-seg { display: flex; background: #F4FAFB; border: 1.5px solid rgba(14,150,176,0.22); border-radius: 12px; padding: 3px; gap: 2px; }
   .flyer-seg button { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: #2E5566; padding: 6px 11px; border-radius: 9px; white-space: nowrap; cursor: pointer; }
+  .flyer-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
   .flyer-seg button.is-on { background: #fff; color: #08647E; box-shadow: 0 1px 3px rgba(8,100,126,0.12); }
   @media print {
     .flyer-cal-page { margin: 0 !important; padding: 0.3in 0.28in 0.22in !important; height: 11in !important; overflow: hidden; }
@@ -759,7 +763,7 @@ function SegmentedControl<T extends string>({
   onChange,
 }: {
   label: string;
-  options: { id: T; label: string }[];
+  options: { id: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -768,7 +772,7 @@ function SegmentedControl<T extends string>({
       <span className="flyer-seg-label">{label}</span>
       <div className="flyer-seg" role="group" aria-label={label}>
         {options.map((o) => (
-          <button key={o.id} type="button" className={o.id === value ? "is-on" : ""} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
+          <button key={o.id} type="button" disabled={o.disabled} className={o.id === value ? "is-on" : ""} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
             {o.label}
           </button>
         ))}

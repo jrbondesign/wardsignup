@@ -184,3 +184,109 @@ export function publicStatusLabel(capacity: number, filled: number): string | nu
   const open = openSpots(capacity, filled);
   return open === 0 ? "Full" : `${open} of ${capacity} open`;
 }
+
+export type MonthChoiceOrAuto = MonthChoice | "auto";
+
+/** Month keys (YYYY-MM) that contain at least one dated session. */
+export function monthsWithSessions(sessions: Pick<FlyerSession, "session_date">[]): string[] {
+  const set = new Set<string>();
+  for (const s of sessions) if (s.session_date) set.add(s.session_date.slice(0, 7));
+  return [...set].sort();
+}
+
+/** The month shown by default: this month when it has sessions, else the first one after today, else the latest. */
+export function defaultMonth(sessions: Pick<FlyerSession, "session_date">[], today: string): MonthRef {
+  const keys = monthsWithSessions(sessions);
+  const cur = monthOf(today);
+  if (keys.length === 0 || keys.includes(monthKey(cur))) return cur;
+  const upcoming = keys.find((k) => k > monthKey(cur));
+  const pick = upcoming ?? keys[keys.length - 1];
+  return monthOf(`${pick}-01`);
+}
+
+export interface MonthOption {
+  id: MonthChoiceOrAuto;
+  label: string;
+  disabled: boolean;
+}
+
+/** Picker options. Empty months are labeled and disabled. An extra option names the default month when it is not this or next month. */
+export function monthOptions(sessions: Pick<FlyerSession, "session_date">[], today: string): MonthOption[] {
+  const keys = new Set(monthsWithSessions(sessions));
+  const cur = monthOf(today);
+  const next = addMonths(cur, 1);
+  const hasCur = keys.has(monthKey(cur));
+  const hasNext = keys.has(monthKey(next));
+  const options: MonthOption[] = [
+    { id: "this", label: hasCur ? "This month" : "This month (no sessions)", disabled: !hasCur },
+    { id: "next", label: hasNext ? "Next month" : "Next month (no sessions)", disabled: !hasNext },
+    { id: "both", label: hasCur || hasNext ? "This month and next" : "This month and next (no sessions)", disabled: !hasCur && !hasNext },
+  ];
+  const def = defaultMonth(sessions, today);
+  if (!hasCur && !hasNext && keys.size > 0) options.push({ id: "auto", label: monthLabel(def), disabled: false });
+  return options;
+}
+
+export function defaultChoice(sessions: Pick<FlyerSession, "session_date">[], today: string): MonthChoiceOrAuto {
+  const opts = monthOptions(sessions, today);
+  const cur = opts[0];
+  if (!cur.disabled) return "this";
+  if (!opts[1].disabled) return "next";
+  return opts.find((o) => o.id === "auto") ? "auto" : "this";
+}
+
+export function monthsForOption(choice: MonthChoiceOrAuto, sessions: Pick<FlyerSession, "session_date">[], today: string): MonthRef[] {
+  if (choice === "auto") return [defaultMonth(sessions, today)];
+  const months = monthsForChoice(choice, today);
+  if (choice !== "both") return months;
+  const keys = new Set(monthsWithSessions(sessions));
+  const withSessions = months.filter((m) => keys.has(monthKey(m)));
+  return withSessions.length > 0 ? withSessions : months;
+}
+
+export interface CellPlanSession {
+  /** Text of each signed up person line (name, +N, note). */
+  people: string[];
+  openLines: number;
+}
+
+export interface CellPlan {
+  scale: number;
+  collapseLines: boolean;
+}
+
+const SCALES = [1, 0.86, 0.74, 0.64];
+
+/**
+ * Pick a font scale (and, only if needed, collapsed write in lines) so a day cell
+ * fits. Names are never dropped. Heights are in CSS px at the 7.5px base font.
+ */
+export function planCell(sessions: CellPlanSession[], weekCount: number): CellPlan {
+  const available = weekCount >= 6 ? 96 : 118;
+  const need = (scale: number, collapse: boolean) => {
+    const charsPerLine = 24 / scale;
+    let h = 0;
+    for (const s of sessions) {
+      h += 11 * scale;
+      if (s.people.length > 0) h += 9 * scale;
+      for (const p of s.people) h += Math.max(1, Math.ceil(p.length / charsPerLine)) * 9.5 * scale;
+      if (s.openLines > 0) h += collapse ? 9.5 * scale : s.openLines * 15 * scale;
+      h += 3;
+    }
+    return h;
+  };
+  for (const scale of SCALES) if (need(scale, false) <= available) return { scale, collapseLines: false };
+  const floor = SCALES[SCALES.length - 1];
+  return { scale: floor, collapseLines: true };
+}
+
+/** Count text for a collapsed run of write in lines. */
+export function openLinesLabel(n: number): string {
+  return `+${n} open ${n === 1 ? "line" : "lines"}`;
+}
+
+/** Open or Full without numbers, for when guest counts may be hidden. */
+export function coarseStatusLabel(capacity: number, filled: number): string | null {
+  if (isUnlimited(capacity)) return null;
+  return filled >= capacity ? "Full" : "Open";
+}
