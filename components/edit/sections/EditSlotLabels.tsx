@@ -52,7 +52,7 @@ export default function EditSlotLabels({ ctx, eventType }: { ctx: EditEventCtx; 
       {(current.on || hasLabels) && (
         <div className="space-y-2">
           <p className="text-[12px] text-[#5A8399]">
-            People already signed up stay in the first label&apos;s slot. A slot with signups is never removed.
+            People already signed up stay in the first label&apos;s slot. A slot with signups is never removed or relabeled.
           </p>
           <button
             type="button"

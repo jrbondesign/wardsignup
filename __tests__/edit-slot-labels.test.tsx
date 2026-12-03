@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { applyLabelDraft, draftFromSessions, type LabelDraft } from "@/lib/edit-slot-labels";
+import { applyLabelDraft, canEditSlotLabels, draftFromSessions, type LabelDraft } from "@/lib/edit-slot-labels";
 import EditSlotLabels from "@/components/edit/sections/EditSlotLabels";
 import type { SessionData } from "@/components/edit/edit-page-shared";
 
@@ -48,12 +48,29 @@ describe("applyLabelDraft", () => {
     expect(r.sessions.map((s) => s.id)).toEqual(["a"]);
     expect(r.removed).toBe(1);
   });
-  it("turning labels off clears a single labeled slot and keeps signups slots", () => {
+  it("turning labels off keeps the label on any slot with signups", () => {
     const start = [sess("a", "2026-12-24", { label: "Elders" }), sess("b", "2026-12-25", { label: "Elders" }), sess("c", "2026-12-25", { label: "Sisters" })];
     const r = applyLabelDraft(start, off, { a: 2, b: 1, c: 1 });
-    expect(r.sessions.find((s) => s.id === "a")!.label).toBeUndefined();
+    expect(r.sessions.find((s) => s.id === "a")!.label).toBe("Elders");
     expect(r.sessions.filter((s) => s.session_date === "2026-12-25").map((s) => s.label)).toEqual(["Elders", "Sisters"]);
-    expect(r.keptWithSignups).toHaveLength(2);
+    expect(r.keptWithSignups).toHaveLength(3);
+  });
+  it("turning labels off clears the label of a slot with no signups", () => {
+    const r = applyLabelDraft([sess("a", "2026-12-24", { label: "Elders" })], off, {});
+    expect(r.sessions).toHaveLength(1);
+    expect(r.sessions[0].label).toBeUndefined();
+  });
+  it("never relabels a session with signups to a different label", () => {
+    const start = [sess("a", "2026-12-24", { label: "Elders" })];
+    const r = applyLabelDraft(start, every("Sisters"), { a: 5 });
+    expect(r.sessions.find((s) => s.id === "a")!.label).toBe("Elders");
+    expect(r.sessions.filter((s) => !s.id).map((s) => s.label)).toEqual(["Sisters"]);
+    expect(r.keptWithSignups).toEqual([{ date: "2026-12-24", label: "Elders" }]);
+  });
+  it("may reuse a differently labeled session with zero signups", () => {
+    const r = applyLabelDraft([sess("a", "2026-12-24", { label: "Elders" })], every("Sisters"), {});
+    expect(r.sessions).toHaveLength(1);
+    expect(r.sessions[0]).toMatchObject({ id: "a", label: "Sisters" });
   });
   it("box off on unlabeled events changes nothing", () => {
     const r = applyLabelDraft(base, off, signups);
@@ -78,6 +95,20 @@ describe("EditSlotLabels", () => {
     const next = setSessions.mock.calls[0][0] as SessionData[];
     expect(next.filter((s) => s.id).map((s) => s.id)).toEqual(["a", "b", "c"]);
     expect(next).toHaveLength(6);
+  });
+  it("is hidden for class slots with no section, and nothing changes", () => {
+    const setSessions = jest.fn();
+    const classes = [
+      sess("a", "2026-12-24", { label: "Class 1", capacity: 10 }),
+      sess("b", "2026-12-24", { label: "Class 2", capacity: 999 }),
+    ];
+    const { container } = render(<EditSlotLabels ctx={mk(classes, setSessions)} eventType="spots" />);
+    expect(container.innerHTML).toBe("");
+    expect(setSessions).not.toHaveBeenCalled();
+    expect(canEditSlotLabels(classes)).toBe(false);
+    expect(canEditSlotLabels([sess("a", "2026-12-24", { label: "Elders" }), sess("b", "2026-12-24", { label: "Sisters" })])).toBe(true);
+    expect(canEditSlotLabels([sess("a", "2026-12-24", { label: "Elders", capacity: 999 })])).toBe(false);
+    expect(canEditSlotLabels(base)).toBe(true);
   });
   it("is hidden for class slot events and non spots events", () => {
     const { container, rerender } = render(<EditSlotLabels ctx={mk([sess("a", "2026-12-24", { section: "Men" })])} eventType="spots" />);

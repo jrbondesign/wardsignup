@@ -19,9 +19,23 @@ export interface LabelPlanResult {
 
 const key = (s: string | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
-/** Label editing applies only to dated spots slots with no class sections. */
+/**
+ * Show the control only when every label on the event could have come from this
+ * feature: no sections, and either no labels at all or every date and time group
+ * shares one capacity that is not unlimited. Class slots (different capacities,
+ * or unlimited) stay hidden, even when they have no section.
+ */
 export function canEditSlotLabels(sessions: SessionData[]): boolean {
-  return sessions.length > 0 && sessions.some((s) => !!s.session_date) && !sessions.some((s) => (s.section ?? "").trim());
+  if (sessions.length === 0 || !sessions.some((s) => !!s.session_date)) return false;
+  if (sessions.some((s) => (s.section ?? "").trim())) return false;
+  if (!sessions.some((s) => s.label?.trim())) return true;
+  const caps = new Map<string, Set<number>>();
+  for (const s of sessions) {
+    const k = `${s.session_date ?? "x"}|${s.time}|${s.end_time ?? ""}`;
+    if (!caps.has(k)) caps.set(k, new Set());
+    caps.get(k)!.add(s.capacity);
+  }
+  return [...caps.values()].every((c) => c.size === 1 && ![...c].some((n) => n >= 999));
 }
 
 /** Synthetic create-form state so the edit page reuses the create control as is. */
@@ -103,16 +117,14 @@ export function applyLabelDraft(
       }
       const withSignups = group.filter((s) => count(s) > 0);
       const keep = withSignups.length > 0 ? withSignups : [group[0]];
-      for (const s of group) {
-        if (keep.includes(s)) continue;
-        removed++;
-      }
+      removed += group.length - keep.length;
       for (const s of group) {
         if (!keep.includes(s)) continue;
-        if (keep.length === 1) out.push({ ...s, label: undefined });
-        else {
+        if (withSignups.length > 0) {
           out.push(s);
           if (s.label?.trim()) keptWithSignups.push({ date, label: s.label.trim() });
+        } else {
+          out.push({ ...s, label: undefined });
         }
       }
       continue;
@@ -129,7 +141,9 @@ export function applyLabelDraft(
     }
     const taken = new Set(assigned.values());
     const openLabels = want.filter((l) => ![...taken].some((a) => key(a) === key(l)));
-    const candidates = group.filter((s) => !used.has(s)).sort((a, b) => count(b) - count(a));
+    const candidates = group
+      .filter((s) => !used.has(s) && (!s.label?.trim() || count(s) === 0))
+      .sort((a, b) => Number(!!a.label?.trim()) - Number(!!b.label?.trim()) || count(b) - count(a));
     const toCreate: string[] = [];
     for (const label of openLabels) {
       const s = candidates.shift();
