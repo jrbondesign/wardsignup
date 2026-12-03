@@ -27,8 +27,21 @@ function dayButton(day: number) {
 }
 
 describe("DateRangePicker range mode", () => {
+  // Past days are disabled against today. Freeze today so March 2027
+  // stays selectable and this file does not go stale.
+  const frozenToday = new Date(2026, 5, 15, 12, 0, 0);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(frozenToday);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("tags the start day and updates the footer after the first tap", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<Harness />);
     expect(screen.getByText("Tap a start date")).toBeInTheDocument();
 
@@ -45,7 +58,7 @@ describe("DateRangePicker range mode", () => {
   });
 
   it("keeps a distinct start fill once the range is complete", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<Harness />);
     await user.click(dayButton(15));
     await user.click(dayButton(20));
@@ -56,7 +69,7 @@ describe("DateRangePicker range mode", () => {
   });
 
   it("does not wipe a complete range when an in-range day is tapped", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<Harness />);
     await user.click(dayButton(15));
     await user.click(dayButton(20));
@@ -74,7 +87,7 @@ describe("DateRangePicker range mode", () => {
   });
 
   it("moves the start and keeps the end when a day before the start is tapped", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<Harness />);
     await user.click(dayButton(15));
     await user.click(dayButton(20));
