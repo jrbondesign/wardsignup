@@ -17,9 +17,8 @@ describe("shareLink", () => {
   it("never overwrites an existing ref", () => {
     expect(shareLink("https://wardsignup.com/w/ward-1?ref=qr")).toBe("https://wardsignup.com/w/ward-1?ref=qr");
   });
-  it("leaves an unparseable (relative) url alone", () => {
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    expect(shareLink("/event/abc")).toBe("/event/abc");
+  it("tags a relative path too, the same as withUtm", () => {
+    expect(shareLink("/event/abc")).toBe("/event/abc?ref=share");
   });
 });
 

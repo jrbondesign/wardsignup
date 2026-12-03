@@ -4,7 +4,7 @@
 import { NextRequest } from "next/server";
 
 const mockRpc = jest.fn();
-const mockIn = jest.fn(() => Promise.resolve({ error: null }));
+const mockIn = jest.fn(() => Promise.resolve({ error: null as { message: string } | null }));
 const mockUpdate = jest.fn(() => ({ in: mockIn }));
 const mockFrom = jest.fn((table: string) => {
   void table;
@@ -14,16 +14,34 @@ const mockFrom = jest.fn((table: string) => {
   };
 });
 
+function withAbort(value: unknown) {
+  const p = Promise.resolve(value);
+  const q: { abortSignal: () => unknown; then: typeof p.then } = {
+    abortSignal: () => q,
+    then: p.then.bind(p),
+  };
+  return q;
+}
+
 jest.mock("@supabase/supabase-js", () => ({
-  createClient: jest.fn(() => ({ rpc: (...a: unknown[]) => mockRpc(...a), from: (t: string) => mockFrom(t) })),
+  createClient: jest.fn(() => ({
+    rpc: (...a: unknown[]) => withAbort(mockRpc(...a)),
+    from: (t: string) => mockFrom(t),
+  })),
 }));
 jest.mock("next/server", () => {
   const actual = jest.requireActual("next/server");
   return { ...actual, after: () => {} };
 });
-jest.mock("@/lib/posthog-server", () => ({ getPostHogClient: () => ({ capture: jest.fn() }) }));
+jest.mock("@/lib/posthog-server", () => ({
+  getPostHogClient: () => ({ capture: jest.fn() }),
+  captureServerException: jest.fn(),
+}));
 const mockCreateSignup = jest.fn();
-jest.mock("@/lib/supabase", () => ({ createSignupIfCapacityRpc: (...a: unknown[]) => mockCreateSignup(...a) }));
+jest.mock("@/lib/supabase", () => ({
+  ...jest.requireActual("@/lib/supabase"),
+  createSignupIfCapacityRpc: (...a: unknown[]) => mockCreateSignup(...a),
+}));
 
 import { POST as itemPOST } from "@/app/api/item-signups/route";
 import { POST as bulkPOST } from "@/app/api/signups/bulk/route";

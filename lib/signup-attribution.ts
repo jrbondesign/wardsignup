@@ -26,7 +26,6 @@ export const ATTRIBUTION_MAX_LEN = 200;
 
 function clean(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
-  // eslint-disable-next-line no-control-regex
   const s = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, ATTRIBUTION_MAX_LEN);
   return s || undefined;
 }
