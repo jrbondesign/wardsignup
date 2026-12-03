@@ -12,6 +12,7 @@ import SessionsHeader from "@/components/edit/sections/SessionsHeader";
 import RescheduleForm from "@/components/edit/sections/RescheduleForm";
 import BulkAddSessionsForm from "@/components/edit/sections/BulkAddSessionsForm";
 import AddSessionForm from "@/components/edit/sections/AddSessionForm";
+import EditSlotLabels from "@/components/edit/sections/EditSlotLabels";
 import SessionsList from "@/components/edit/sections/SessionsList";
 import RescheduleConfirmDialog from "@/components/edit/sections/RescheduleConfirmDialog";
 import DeleteSessionsConfirmDialog from "@/components/edit/sections/DeleteSessionsConfirmDialog";
@@ -209,6 +210,7 @@ export default function EditEventPage() {
 
                   <AddSessionForm ctx={ctx} />
 
+                <EditSlotLabels ctx={ctx} eventType={((event as { event_type?: string } | null)?.event_type) || "spots"} />
                 <SessionsList ctx={ctx} />
               </>
 

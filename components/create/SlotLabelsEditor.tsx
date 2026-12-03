@@ -12,6 +12,8 @@ const inputCls =
 interface Props {
   state: CreateFormState;
   set: (patch: Partial<CreateFormState>) => void;
+  /** Closing sentence of the help text. Create points at Capacity; edit keeps each slot's own capacity. */
+  capacityNote?: string;
 }
 
 function dateText(iso: string): string {
@@ -46,7 +48,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-export default function SlotLabelsEditor({ state, set }: Props) {
+export default function SlotLabelsEditor({ state, set, capacityNote = "People per slot still comes from Capacity." }: Props) {
   const [custom, setCustom] = useState("");
   const perDay = state.spotsLabelMode === "perDay";
   const dates = perDay ? Array.from(new Set(buildDayWindows(state).map((w) => w.date))).sort() : [];
@@ -188,7 +190,7 @@ export default function SlotLabelsEditor({ state, set }: Props) {
             {perDay
               ? "Each date gets one slot per label chosen for it, at the same time. A date with no label keeps one plain slot."
               : "Each date gets one slot per chosen label, at the same time."}{" "}
-            People per slot still comes from Capacity.
+            {capacityNote}
           </p>
         </div>
       )}
