@@ -1,4 +1,5 @@
 import { formatTime } from "@/lib/utils";
+import { compareBySortOrder } from "@/lib/session-sort-order";
 
 export interface FlyerSession {
   id: string;
@@ -7,6 +8,8 @@ export interface FlyerSession {
   end_time: string | null;
   capacity: number;
   label?: string | null;
+  sort_order?: number | null;
+  created_at?: string | null;
 }
 
 export interface FlyerSignup {
@@ -139,7 +142,7 @@ export function groupSessionsByDate<T extends FlyerSession>(sessions: T[], ref: 
     list.push(s);
     map.set(s.session_date, list);
   }
-  for (const list of map.values()) list.sort((a, b) => a.time.localeCompare(b.time));
+  for (const list of map.values()) list.sort((a, b) => a.time.localeCompare(b.time) || compareBySortOrder(a, b));
   return map;
 }
 
