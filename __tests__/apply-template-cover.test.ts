@@ -27,6 +27,13 @@ describe("templateCoverAssetForCreate", () => {
     expect(templateCoverAssetForCreate("ward-christmas-party", ORG)).toBeNull();
   });
 
+  it("returns the asset when coverEnabled is on, even if the org is not allowlisted", () => {
+    process.env.NEXT_PUBLIC_FEATURE_COVER_IMAGE_ORG_IDS = "other-org";
+    expect(templateCoverAssetForCreate("ward-christmas-party", ORG, true)).toBe(
+      "/templates/ward-christmas-party.webp"
+    );
+  });
+
   it("returns null when cover feature is dark", () => {
     process.env.NEXT_PUBLIC_FEATURE_COVER_IMAGE_ORG_IDS = "";
     expect(templateCoverAssetForCreate("ward-christmas-party", ORG)).toBeNull();
