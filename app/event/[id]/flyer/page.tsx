@@ -11,6 +11,17 @@ import { formatTime, nextDaySuffix, spansMultipleDays } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { useBrand } from "@/components/BrandProvider";
 import { usePublicCover } from "@/lib/use-public-cover";
+import { createClientComponentClient } from "@/lib/auth";
+import { resolveEffectiveEventTimezone } from "@/lib/event-timezone";
+import {
+  monthKey,
+  monthsForChoice,
+  sanitizeOrganizerSignups,
+  todayInZone,
+  type MonthChoice,
+  type OrganizerSignup,
+} from "@/lib/flyer-calendar";
+import { FlyerMonthSheet, type FlyerView } from "@/components/flyer/FlyerMonthSheet";
 import { printAfterPaint } from "@/lib/deferred-print";
 import { canonicalPublicEventRedirect, cleanEventId, isPublicEventUuid, queryStringFromSearchParams } from "@/lib/public-event-id";
 import { EVENT_NOT_FOUND_GUIDANCE, QR_DOWNLOAD_HINT } from "@/lib/public-event-copy";
@@ -47,6 +58,32 @@ export default function FlyerPage({
   const [signupUrl, setSignupUrl] = useState("");
   const [directorySlug, setDirectorySlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [monthChoice, setMonthChoice] = useState<MonthChoice>("this");
+  const [view, setView] = useState<FlyerView>("public");
+  const [organizerSignups, setOrganizerSignups] = useState<OrganizerSignup[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await createClientComponentClient().auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+        const res = await fetch(`/api/events/${eventId}/flyer-signups`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const body = await res.json();
+        if (!cancelled) setOrganizerSignups(sanitizeOrganizerSignups(body.signups));
+      } catch {
+        /* not an organizer: stay on the public view */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   useEffect(() => {
     const url = `${window.location.origin}/event/${eventId}`;
@@ -208,6 +245,110 @@ export default function FlyerPage({
     return a.time.localeCompare(b.time);
   });
 
+  const heroEl = (
+        <div className="flyer-hero">
+          <div className="flyer-qr-wrap">
+            {qrDataUrl && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={qrDataUrl} alt="Scan to sign up" className="flyer-qr" />
+            )}
+          </div>
+          <div className="flyer-hero-text">
+            <div className="flyer-hero-brand">
+              <Image src={brand.logoSrc} alt={brand.logoAlt} width={22} height={22} className="rounded-[5px]" />
+              <span>{brand.name}</span>
+            </div>
+            <div className="flyer-hero-label">Scan to sign up</div>
+            <div className="flyer-hero-sub">
+              Point your phone camera at the code. No app needed.
+            </div>
+            <div className="flyer-hero-or">or visit</div>
+            <div className="flyer-hero-host">{visitLabel}</div>
+            <div className="flyer-hero-url">{signupUrl}</div>
+          </div>
+        </div>
+  );
+  const footerEl = (
+    <div className="flyer-footer flyer-cal-footer">
+      <span>Made with <span style={{ color: "#e11d48" }}>♥</span> from Arizona · {displayHost}</span>
+      <span>Printed {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</span>
+    </div>
+  );
+
+  const hasDatedSessions = sessions.some((s) => s.session_date);
+  if (eventType === "spots" && hasDatedSessions) {
+    const isOrganizer = organizerSignups !== null;
+    const activeView: FlyerView = isOrganizer ? view : "public";
+    const today = todayInZone(resolveEffectiveEventTimezone(event.event_timezone));
+    const months = monthsForChoice(monthChoice, today);
+    const flatSignups = sessions.flatMap((s) => (s.signups ?? []).map((x) => ({ ...x, session_id: s.id })));
+    const choices: { id: MonthChoice; label: string }[] = [
+      { id: "this", label: "This month" },
+      { id: "next", label: "Next month" },
+      { id: "both", label: "This month and next" },
+    ];
+    const views: { id: FlyerView; label: string }[] = isOrganizer
+      ? [{ id: "organizer", label: "Organizer" }, { id: "public", label: "Public" }]
+      : [];
+    return (
+      <div className="flyer-root min-h-screen bg-[#F4FAFB]">
+        <div className="no-print bg-white border-b border-[#0E96B0]/10 sticky top-0 z-10">
+          <div className="max-w-[8.5in] mx-auto px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
+            <Link href={`/event/${eventId}`} className="flex items-center gap-1.5 text-sm font-medium text-[#5A8399] hover:text-[#0E96B0] transition-colors no-underline">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+              Back to event
+            </Link>
+            <div className="flex items-end gap-3 flex-wrap">
+              <SegmentedControl label="Month" options={choices} value={monthChoice} onChange={setMonthChoice} />
+              {views.length > 0 && <SegmentedControl label="View" options={views} value={activeView} onChange={setView} />}
+              <button
+                type="button"
+                onClick={() => printAfterPaint()}
+                className="text-sm font-semibold px-5 py-2 rounded-xl bg-gradient-to-br from-[#22C8D8] via-[#0E96B0] to-[#08647E] text-white shadow-[0_3px_10px_rgba(14,150,176,0.30)]"
+              >
+                Print
+              </button>
+            </div>
+          </div>
+          <div className="max-w-[8.5in] mx-auto px-6 pb-3">
+            <p className="text-xs text-[#5A8399] leading-snug">
+              In the print dialog, choose <strong>Save as PDF</strong> to text this sheet to the missionaries, or to keep a copy. This month and next prints as two pages.
+            </p>
+          </div>
+        </div>
+        {months.map((m) => (
+          <FlyerMonthSheet
+            key={monthKey(m)}
+            month={m}
+            view={activeView}
+            sessions={sessions}
+            signups={flatSignups}
+            organizerSignups={organizerSignups ?? []}
+            description={event.description ?? null}
+            showCapacityPublicly={showCapacityPublicly}
+            header={({ contact, meta }) => (
+              <>
+                {heroEl}
+                <div className="flyer-event-card flyer-cal-card">
+                  <div className="flyer-event-card-band" />
+                  <div className="flyer-event-card-inner">
+                    <h1 className="flyer-title">{event.name}</h1>
+                    {contact && <p className="flyer-description">{contact}</p>}
+                    <p className="flyer-cal-meta">{meta}</p>
+                  </div>
+                </div>
+              </>
+            )}
+            footer={footerEl}
+          />
+        ))}
+        <style dangerouslySetInnerHTML={{ __html: PAGE_CSS + CALENDAR_CSS }} />
+      </div>
+    );
+  }
+
   return (
     <div className="flyer-root min-h-screen bg-[#F4FAFB]">
       {/* Screen-only toolbar */}
@@ -320,7 +461,12 @@ export default function FlyerPage({
         </div>
       </div>
 
-      <style jsx global>{`
+      <style dangerouslySetInnerHTML={{ __html: PAGE_CSS }} />
+    </div>
+  );
+}
+
+const PAGE_CSS = `
         .flyer-page {
           width: 8.5in;
           min-height: 11in;
@@ -558,7 +704,75 @@ export default function FlyerPage({
             break-inside: avoid;
           }
         }
-      `}</style>
+      `;
+
+const CALENDAR_CSS = `
+  .flyer-cal-page { height: 11in; min-height: 11in; padding: 0.3in 0.28in 0.22in; margin: 24px auto; display: flex; flex-direction: column; break-after: page; page-break-after: always; }
+  .flyer-cal-page:last-of-type { break-after: auto; page-break-after: auto; }
+  .flyer-cal-page .flyer-hero { padding: 10px 14px; gap: 14px; margin-bottom: 10px; flex-shrink: 0; }
+  .flyer-cal-page .flyer-qr-wrap { width: 0.9in; height: 0.9in; padding: 4px; }
+  .flyer-cal-page .flyer-hero-brand { font-size: 13px; margin-bottom: 2px; }
+  .flyer-cal-page .flyer-hero-label { font-size: 22px; margin-bottom: 2px; }
+  .flyer-cal-page .flyer-hero-sub { font-size: 11px; margin-bottom: 4px; }
+  .flyer-cal-page .flyer-hero-or { font-size: 8.5px; margin-bottom: 0; }
+  .flyer-cal-page .flyer-hero-host { font-size: 16px; margin-bottom: 0; }
+  .flyer-cal-page .flyer-hero-url { font-size: 8px; }
+  .flyer-cal-card { margin-bottom: 8px; border-radius: 12px; flex-shrink: 0; }
+  .flyer-cal-card .flyer-event-card-band { height: 4px; }
+  .flyer-cal-card .flyer-event-card-inner { padding: 7px 12px 8px; }
+  .flyer-cal-card .flyer-title { font-size: 22px; margin: 0; }
+  .flyer-cal-card .flyer-description { font-size: 10.5px; line-height: 1.35; margin-top: 3px; white-space: normal; }
+  .flyer-cal-meta { margin: 2px 0 0; font-size: 10.5px; color: #5A8399; font-weight: 500; }
+  .flyer-cal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .flyer-cal-dow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 3px; }
+  .flyer-cal-dow span { text-align: center; font-size: 9px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: #5A8399; }
+  .flyer-cal-weeks { flex: 1 1 auto; display: grid; gap: 4px; min-height: 0; }
+  .flyer-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; min-height: 0; }
+  .flyer-cal-cell { border: 1px solid rgba(14,150,176,0.18); border-radius: 6px; background: #fff; padding: 3px 4px 4px; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .flyer-cal-cell.out { background: #f7fbfc; border-color: rgba(14,150,176,0.08); }
+  .flyer-cal-day { font-family: var(--font-dm-serif), Georgia, serif; font-size: 12px; color: #0D2B35; line-height: 1.1; }
+  .flyer-cal-cell.out .flyer-cal-day { color: #b7c9d1; }
+  .flyer-cal-session + .flyer-cal-session { margin-top: 3px; }
+  .flyer-cal-time { font-size: 7.5px; font-weight: 600; color: #0D2B35; line-height: 1.2; margin: 1px 0 2px; }
+  .flyer-cal-kicker { font-size: 6.5px; font-weight: 650; color: #5A8399; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.2; }
+  .flyer-cal-person { font-size: 7.5px; line-height: 1.2; color: #2E5566; padding-top: 1px; overflow-wrap: anywhere; }
+  .flyer-cal-name { font-weight: 500; }
+  .flyer-cal-tag { font-size: 7px; font-weight: 400; color: #5A8399; }
+  .flyer-cal-line { height: 12px; border-bottom: 1px solid rgba(14,150,176,0.28); margin-top: 3px; flex: 0 0 auto; }
+  .flyer-cal-status { margin-top: 3px; font-size: 8px; font-weight: 650; line-height: 1.2; }
+  .flyer-cal-status.open { color: #1D9E75; }
+  .flyer-cal-status.full { color: #dc2626; }
+  .flyer-cal-footer { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 5px; font-size: 9.5px; }
+  .flyer-seg-label { font-size: 9.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #5A8399; padding-left: 4px; }
+  .flyer-seg { display: flex; background: #F4FAFB; border: 1.5px solid rgba(14,150,176,0.22); border-radius: 12px; padding: 3px; gap: 2px; }
+  .flyer-seg button { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: #2E5566; padding: 6px 11px; border-radius: 9px; white-space: nowrap; cursor: pointer; }
+  .flyer-seg button.is-on { background: #fff; color: #08647E; box-shadow: 0 1px 3px rgba(8,100,126,0.12); }
+  @media print {
+    .flyer-cal-page { margin: 0 !important; padding: 0.3in 0.28in 0.22in !important; height: 11in !important; overflow: hidden; }
+  }
+`;
+
+function SegmentedControl<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="flyer-seg-label">{label}</span>
+      <div className="flyer-seg" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.id} type="button" className={o.id === value ? "is-on" : ""} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
