@@ -12,7 +12,8 @@ jest.mock("@/lib/posthog-server", () => ({ getPostHogClient: () => ({ capture: j
 
 const ID = "22222222-2222-2222-2222-222222222222";
 
-function setup(sessionLabels: (string | null)[], signups: number) {
+type Opts = { sessionsError?: boolean; signupsError?: boolean; section?: string | null; sameCap?: boolean };
+function setup(sessionLabels: (string | null)[], signups: number, o: Opts = {}) {
   const update = jest.fn(() => ({
     eq: jest.fn(() => ({ select: jest.fn(() => ({ single: jest.fn(() => Promise.resolve({ data: { id: ID }, error: null })) })) })),
   }));
@@ -22,9 +23,9 @@ function setup(sessionLabels: (string | null)[], signups: number) {
     supabase: {
       from: (table: string) => {
         if (table === "sessions")
-          return { select: () => ({ eq: () => Promise.resolve({ data: sessionLabels.map((label, i) => ({ id: `s${i}`, label })), error: null }) }) };
+          return { select: () => ({ eq: () => Promise.resolve(o.sessionsError ? { data: null, error: { message: "x" } } : { data: sessionLabels.map((label, i) => ({ id: `s${i}`, label, section: o.section ?? null, session_date: "2026-12-24", time: "17:00", end_time: null, capacity: o.sameCap === false && i === 1 ? 5 : 2, day_of_week: 4 })), error: null }) }) };
         if (table === "signups")
-          return { select: () => ({ in: () => Promise.resolve({ count: signups, error: null }) }) };
+          return { select: () => ({ in: () => Promise.resolve(o.signupsError ? { count: null, error: { message: "x" } } : { count: signups, error: null }) }) };
         return {
           select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: { id: ID, brand_id: "wardsignup", name: "x" }, error: null }) }) }),
           update,
@@ -35,7 +36,7 @@ function setup(sessionLabels: (string | null)[], signups: number) {
   return update;
 }
 
-const call = (labels: (string | null)[]) =>
+const call = (labels: unknown) =>
   PATCH(
     new NextRequest(`http://localhost/api/events/${ID}`, {
       method: "PATCH",
@@ -63,5 +64,28 @@ describe("PATCH /api/events/[id] slot label guard", () => {
   it("allows edits when labels were already on", async () => {
     setup(["Elders"], 4);
     expect((await call(["Elders", "Sisters"])).status).toBe(200);
+  });
+  it("fails closed when the sessions query errors", async () => {
+    const update = setup([null], 2, { sessionsError: true });
+    expect((await call(["Elders"])).status).toBe(500);
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("fails closed when the signups count errors", async () => {
+    const update = setup([null], 2, { signupsError: true });
+    expect((await call(["Elders"])).status).toBe(500);
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("still succeeds on query errors when no label is being set", async () => {
+    setup([null], 2, { sessionsError: true, signupsError: true });
+    expect((await call([null, ""])).status).toBe(200);
+  });
+  it("leaves class style events alone (sections)", async () => {
+    setup([null, null], 2, { section: "Men" });
+    expect((await call(["Class 1", "Class 2"])).status).toBe(200);
+  });
+  it("rejects a malformed session_labels with 400", async () => {
+    setup([null], 2);
+    expect((await call("Elders")).status).toBe(400);
+    expect((await call([1, "a"])).status).toBe(400);
   });
 });

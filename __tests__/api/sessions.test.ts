@@ -193,3 +193,36 @@ describe("/api/sessions", () => {
     });
   });
 });
+
+describe("POST /api/sessions slot label guard", () => {
+  it("returns the guard refusal and writes nothing", async () => {
+    jest.resetModules();
+    jest.doMock("@/lib/slot-label-guard", () => ({
+      checkSlotLabelTurnOn: jest.fn(async () => ({ ok: false, status: 409, error: "locked" })),
+    }));
+    jest.doMock("@/lib/auth", () => ({ getAuthFromRequest: jest.fn() }));
+    jest.doMock("@/lib/posthog-server", () => ({ getPostHogClient: () => ({ capture: jest.fn() }) }));
+    jest.doMock("@/lib/campaign-access", () => ({ userCanAdminCampaign: jest.fn(async () => true) }));
+    const insert = jest.fn();
+    const { getAuthFromRequest: auth } = await import("@/lib/auth");
+    (auth as jest.Mock).mockResolvedValue({
+      ok: true,
+      user: { id: "u" },
+      supabase: {
+        from: (t: string) =>
+          t === "campaigns"
+            ? { select: () => ({ eq: () => ({ single: async () => ({ data: { id: "c1", brand_id: "wardsignup" }, error: null }) }) }) }
+            : { select: () => ({ eq: async () => ({ count: 1, error: null }) }), insert },
+      },
+    });
+    const { POST: post } = await import("@/app/api/sessions/route");
+    const res = await post(
+      new NextRequest("http://localhost/api/sessions", {
+        method: "POST",
+        body: JSON.stringify({ campaign_id: "c1", sessions: [{ day_of_week: 1, time: "10:00", capacity: 2, label: "Elders" }] }),
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(insert).not.toHaveBeenCalled();
+  });
+});
