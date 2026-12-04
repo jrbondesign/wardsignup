@@ -3,13 +3,13 @@
 import { useMemo, useState } from "react";
 import SlotLabelsEditor from "@/components/create/SlotLabelsEditor";
 import { type EditEventCtx } from "@/components/edit/hooks/useEditEvent";
-import { applyLabelDraft, canEditSlotLabels, draftFromSessions, draftToFormState, type LabelDraft } from "@/lib/edit-slot-labels";
+import { LABELS_LOCKED_COPY, applyLabelDraft, labelsTurnOnBlocked, canEditSlotLabels, draftFromSessions, draftToFormState, type LabelDraft } from "@/lib/edit-slot-labels";
 import { labelsOnButNoneApply } from "@/lib/spots-session-generator";
 import type { CreateFormState } from "@/lib/create-form-state";
 
 /** Same label control as the create form. Applying edits the slot list; Save writes it. */
 export default function EditSlotLabels({ ctx, eventType }: { ctx: EditEventCtx; eventType: string }) {
-  const { sessions, setSessions, signupsBySession } = ctx;
+  const { sessions, setSessions, signupsBySession, signupCount } = ctx;
   const [draft, setDraft] = useState<LabelDraft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const current = useMemo(() => draft ?? draftFromSessions(sessions), [draft, sessions]);
@@ -46,6 +46,14 @@ export default function EditSlotLabels({ ctx, eventType }: { ctx: EditEventCtx; 
   };
 
   const hasLabels = sessions.some((s) => s.label?.trim());
+  const locked = labelsTurnOnBlocked(sessions, signupCount);
+  if (locked) {
+    return (
+      <div className="mb-4 space-y-3" data-testid="edit-slot-labels">
+        <SlotLabelsEditor state={formState} set={set} lockedNote={LABELS_LOCKED_COPY} />
+      </div>
+    );
+  }
   return (
     <div className="mb-4 space-y-3" data-testid="edit-slot-labels">
       <SlotLabelsEditor state={formState} set={set} capacityNote="New slots copy the time and people per slot of the existing slot." />

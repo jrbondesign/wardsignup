@@ -10,6 +10,7 @@ import { captureServerException, getPostHogClient } from "@/lib/posthog-server";
 import { createServiceRoleClient } from "@/lib/supabase-admin";
 import { removeCoverIfUnreferenced } from "@/lib/event-media";
 import { syncCampaignCalendar } from "@/lib/google-calendar-sync";
+import { LABELS_LOCKED_ERROR, isLabelTurnOnBlocked } from "@/lib/edit-slot-labels";
 import { isGcalSyncFeatureEnabled } from "@/lib/gcal-feature";
 
 function hostBrand(request: NextRequest) {
@@ -166,6 +167,31 @@ export async function PATCH(
         { error: "You do not have permission to edit this event" },
         { status: 403 }
       );
+    }
+
+    if (Array.isArray(body.session_labels)) {
+      const { data: existing } = await supabase
+        .from("sessions")
+        .select("id, label")
+        .eq("campaign_id", eventId);
+      const rows = (existing ?? []) as { id: string; label: string | null }[];
+      let signupTotal = 0;
+      if (rows.length > 0 && !rows.some((r) => r.label?.trim())) {
+        const { count } = await supabase
+          .from("signups")
+          .select("id", { count: "exact", head: true })
+          .in("session_id", rows.map((r) => r.id));
+        signupTotal = count ?? 0;
+      }
+      if (
+        isLabelTurnOnBlocked(
+          rows.map((r) => r.label),
+          body.session_labels as (string | null)[],
+          signupTotal,
+        )
+      ) {
+        return NextResponse.json({ error: LABELS_LOCKED_ERROR }, { status: 409 });
+      }
     }
 
     const updates: Record<string, unknown> = {};
