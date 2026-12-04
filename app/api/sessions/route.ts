@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkSlotLabelTurnOn } from "@/lib/slot-label-guard";
 import { revalidateEventPage } from "@/lib/event-page-cache";
 import { getAuthFromRequest } from "@/lib/auth";
 import { getBrandFromHost } from "@/lib/brand";
@@ -108,6 +109,18 @@ export async function POST(request: Request) {
         },
         { status: 400 }
       );
+    }
+
+    const guard = await checkSlotLabelTurnOn(
+      supabase,
+      campaign_id,
+      sessions.map((raw: unknown) => {
+        const l = (raw as Record<string, unknown>).label;
+        return l == null ? null : String(l);
+      }),
+    );
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
     }
 
     const sortBase = existingSessionCount ?? 0;

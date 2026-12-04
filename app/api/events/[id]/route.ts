@@ -10,6 +10,7 @@ import { captureServerException, getPostHogClient } from "@/lib/posthog-server";
 import { createServiceRoleClient } from "@/lib/supabase-admin";
 import { removeCoverIfUnreferenced } from "@/lib/event-media";
 import { syncCampaignCalendar } from "@/lib/google-calendar-sync";
+import { checkSlotLabelTurnOn, parseSessionLabels } from "@/lib/slot-label-guard";
 import { isGcalSyncFeatureEnabled } from "@/lib/gcal-feature";
 
 function hostBrand(request: NextRequest) {
@@ -166,6 +167,20 @@ export async function PATCH(
         { error: "You do not have permission to edit this event" },
         { status: 403 }
       );
+    }
+
+    if (body.session_labels !== undefined) {
+      const labels = parseSessionLabels(body.session_labels);
+      if (!labels) {
+        return NextResponse.json(
+          { error: "session_labels must be an array of strings or nulls" },
+          { status: 400 },
+        );
+      }
+      const guard = await checkSlotLabelTurnOn(supabase, eventId, labels);
+      if (!guard.ok) {
+        return NextResponse.json({ error: guard.error }, { status: guard.status });
+      }
     }
 
     const updates: Record<string, unknown> = {};

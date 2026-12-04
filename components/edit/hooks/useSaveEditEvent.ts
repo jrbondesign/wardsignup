@@ -123,6 +123,7 @@ export function useSaveEditEvent(ctx: EditEventState & EditEventSettings & Sched
           name: eventName,
           description: eventDescription,
           event_timezone: eventTimezone,
+          session_labels: normalizedSessions.map((s) => s.label?.trim() || null),
         }),
       });
 

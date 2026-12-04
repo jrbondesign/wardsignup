@@ -14,6 +14,8 @@ interface Props {
   set: (patch: Partial<CreateFormState>) => void;
   /** Closing sentence of the help text. Create points at Capacity; edit keeps each slot's own capacity. */
   capacityNote?: string;
+  /** Edit page only: shows the checkbox disabled with this muted line under it. */
+  lockedNote?: string;
 }
 
 function dateText(iso: string): string {
@@ -48,7 +50,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-export default function SlotLabelsEditor({ state, set, capacityNote = "People per slot still comes from Capacity." }: Props) {
+export default function SlotLabelsEditor({ state, set, capacityNote = "People per slot still comes from Capacity.", lockedNote }: Props) {
   const [custom, setCustom] = useState("");
   const perDay = state.spotsLabelMode === "perDay";
   const dates = perDay ? Array.from(new Set(buildDayWindows(state).map((w) => w.date))).sort() : [];
@@ -80,10 +82,11 @@ export default function SlotLabelsEditor({ state, set, capacityNote = "People pe
 
   return (
     <div className="space-y-3">
-      <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+      <label className={`inline-flex items-center gap-2 select-none ${lockedNote ? "cursor-not-allowed" : "cursor-pointer"}`}>
         <input
           type="checkbox"
-          checked={state.spotsLabelsOn}
+          checked={lockedNote ? false : state.spotsLabelsOn}
+          disabled={!!lockedNote}
           onChange={(e) => set({ spotsLabelsOn: e.target.checked })}
           className="w-4 h-4 rounded border-[rgba(14,150,176,0.4)] text-[#0E96B0] focus:ring-[#0E96B0]"
         />
@@ -91,6 +94,7 @@ export default function SlotLabelsEditor({ state, set, capacityNote = "People pe
           Add a label to each slot <span className="font-normal text-[#5A8399]">(optional)</span>
         </span>
       </label>
+      {lockedNote && <p className="text-[12px] text-[#5A8399]">{lockedNote}</p>}
 
       {state.spotsLabelsOn && (
         <div className="rounded-xl border border-[rgba(14,150,176,0.18)] bg-[#F4FAFB] p-3 space-y-3">

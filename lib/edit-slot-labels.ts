@@ -179,3 +179,28 @@ export function applyLabelDraft(
   const added = out.filter((s) => !s.id).length;
   return { sessions: out, added, removed, keptWithSignups };
 }
+
+export const LABELS_LOCKED_COPY =
+  "Labels can only be added before anyone signs up. Make a new event with labels instead.";
+export const LABELS_LOCKED_ERROR = LABELS_LOCKED_COPY;
+
+const hasLabel = (l: string | null | undefined) => !!l?.trim();
+
+/**
+ * True when a save would turn labels on (some labeled session, none labeled
+ * before) for an event that already has signups.
+ */
+export function isLabelTurnOnBlocked(
+  existingLabels: (string | null | undefined)[],
+  nextLabels: (string | null | undefined)[],
+  signupCount: number,
+): boolean {
+  if (signupCount <= 0) return false;
+  if (existingLabels.some(hasLabel)) return false;
+  return nextLabels.some(hasLabel);
+}
+
+/** Edit page lock: labels are off right now and the event has signups. */
+export function labelsTurnOnBlocked(sessions: SessionData[], signupCount: number): boolean {
+  return signupCount > 0 && !sessions.some((s) => hasLabel(s.label));
+}
