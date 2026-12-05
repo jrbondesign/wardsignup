@@ -34,6 +34,7 @@ import { generateSpotsSessions, labelsOnButNoneApply } from "@/lib/spots-session
 import { applyPreset, getAlternateRsvpDescription } from "@/lib/event-presets";
 import { getEventTemplate, type TemplateKey } from "@/lib/event-template-data";
 import { templateCoverAssetForCreate, uploadTemplateCover } from "@/lib/apply-template-cover";
+import { useOrgFeatures } from "@/lib/use-org-features";
 import type { EventType } from "@/lib/types";
 
 // Must match the server caps in lib/limits.ts (MAX_SESSIONS_PER_REQUEST and
@@ -140,6 +141,7 @@ interface Props {
 
 export default function UnifiedCreateForm({ initialTemplateKey, onDirtyChange, organizationId }: Props) {
   const router = useRouter();
+  const coverImagesEnabled = useOrgFeatures(organizationId).coverImages;
   const [state, dispatch] = useReducer(
     reducer,
     INITIAL_FORM_STATE,
@@ -406,9 +408,9 @@ export default function UnifiedCreateForm({ initialTemplateKey, onDirtyChange, o
         }),
       });
 
-      // Seed the template's default cover for allowlisted orgs (Ward Christmas
-      // Party nativity today). Best-effort: create still succeeds if upload fails.
-      const coverAsset = templateCoverAssetForCreate(activeTemplate, organizationId);
+      // Seed the template's default cover when cover photos are on for this
+      // org (allowlist or PostHog flag). Best-effort: create still succeeds if upload fails.
+      const coverAsset = templateCoverAssetForCreate(activeTemplate, organizationId, coverImagesEnabled);
       if (coverAsset) {
         try {
           const coverResult = await uploadTemplateCover({

@@ -28,7 +28,7 @@ import { QR_ACTION_HELPER, copyLinkHelper } from "@/lib/public-event-copy";
 import { earliestYmd } from "@/lib/date-shift";
 import { isTipJarEnabled } from "@/lib/tip-jar";
 import PostSignInTipBanner from "@/components/PostSignInTipBanner";
-import { isCoverImageEnabledForOrg } from "@/lib/cover-image-feature";
+import { useOrgFeatures } from "@/lib/use-org-features";
 import EventActionsSheet, { eventSheetSubtitle } from "@/components/event-actions/EventActionsSheet";
 import DeleteEventConfirm from "@/components/event-actions/DeleteEventConfirm";
 import { useDuplicateEvent } from "@/components/event-actions/DuplicateEventModal";
@@ -69,11 +69,11 @@ export default function DashboardPage() {
 
   const maxEvents = getMaxCampaignsForOrg(orgId) ?? getMaxCampaignsPerUser();
   // Cover gate for the More sheet, same rule as the event page: the org is on the
-  // cover allowlist and the event has no cover yet. The dashboard payload has no
+  // cover allowlist or flag and the event has no cover yet. The dashboard payload has no
   // cover field, so ask the existing cover endpoint when the sheet opens (once per
   // event; the answer is kept for reopens). While it loads, the row is shown dimmed
   // so nothing shifts under a tap.
-  const coverEnabledForOrg = isCoverImageEnabledForOrg(orgId);
+  const coverEnabledForOrg = useOrgFeatures(orgId).coverImages;
   const [hasCoverById, setHasCoverById] = useState<Record<string, boolean | "error">>({});
   useEffect(() => {
     if (!actionsEventId || !coverEnabledForOrg || actionsEventId in hasCoverById) return;

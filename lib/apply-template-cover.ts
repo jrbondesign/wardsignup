@@ -3,13 +3,17 @@ import { getEventTemplate, type TemplateKey } from "@/lib/event-template-data";
 
 /**
  * Public asset path to seed as the event cover, or null when create should
- * leave cover_image_url empty (no template default, or org not allowlisted).
+ * leave cover_image_url empty (no template default, or cover photos not on
+ * for this org). Pass coverEnabled from useOrgFeatures so a PostHog flag
+ * (not just the env allowlist) can seed the template cover.
  */
 export function templateCoverAssetForCreate(
   templateKey: TemplateKey | null | undefined,
-  organizationId: string | null | undefined
+  organizationId: string | null | undefined,
+  coverEnabled?: boolean,
 ): string | null {
-  if (!templateKey || !isCoverImageEnabledForOrg(organizationId)) return null;
+  if (!templateKey) return null;
+  if (!(coverEnabled || isCoverImageEnabledForOrg(organizationId))) return null;
   return getEventTemplate(templateKey)?.defaultCoverAsset ?? null;
 }
 

@@ -97,14 +97,14 @@ export async function getServerEventPage(eventId: string): Promise<PublicEventPa
   return snapshot === undefined ? undefined : snapshot?.page ?? null;
 }
 
-/** Cover for the event page, already gated by the cover feature allowlist. */
+/** Cover for the event page, already gated by the cover feature allowlist or flag. */
 export const getServerEventCover = cache(
   async (eventId: string): Promise<PublicCover | null | undefined> => {
     const id = acceptedEventId(eventId);
     if (!id) return null;
     try {
       const row = await withTimeout(loadCachedCoverRow(id), SERVER_LOAD_TIMEOUT_MS);
-      return row === undefined ? undefined : publicCoverFromRow(row);
+      return row === undefined ? undefined : await publicCoverFromRow(row);
     } catch (err) {
       console.error("Server event cover load failed:", err);
       return undefined;

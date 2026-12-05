@@ -1,5 +1,5 @@
 import type { createServiceRoleClient } from "@/lib/supabase-admin";
-import { isCoverImageEnabledForOrg } from "@/lib/cover-image-feature";
+import { isCoverImageEnabledForOrgOrFlag } from "@/lib/org-feature-gates";
 import { coverObjectPosition } from "@/lib/cover-position";
 
 type AdminClient = ReturnType<typeof createServiceRoleClient>;
@@ -84,9 +84,9 @@ export async function coverRowForCampaign(admin: AdminClient, campaignId: string
   return (data as CoverRow | null) ?? null;
 }
 
-/** Apply the cover feature allowlist and bucket URL check to a cover row. */
-export function publicCoverFromRow(row: CoverRow | null): { url: string; position: string } | null {
-  if (!row || !isCoverImageEnabledForOrg(row.organization_id)) return null;
+/** Apply the cover feature allowlist or PostHog flag, then the bucket URL check, to a cover row. */
+export async function publicCoverFromRow(row: CoverRow | null): Promise<{ url: string; position: string } | null> {
+  if (!row || !(await isCoverImageEnabledForOrgOrFlag(row.organization_id))) return null;
   if (!isEventCoverUrl(row.cover_image_url)) return null;
   return { url: row.cover_image_url, position: coverObjectPosition(row.cover_position) };
 }
