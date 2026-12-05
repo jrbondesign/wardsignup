@@ -1,5 +1,5 @@
 import { describe, it, expect } from "@jest/globals";
-import { computeWardFirstEvents, type OrgWithAttribution } from "@/lib/new-wards";
+import { computeRealWards, computeWardFirstEvents, type OrgWithAttribution } from "@/lib/new-wards";
 import { fetchAllRows, SUPABASE_PAGE_SIZE } from "@/lib/supabase-paging";
 
 const org = (id: string): OrgWithAttribution => ({
@@ -87,5 +87,48 @@ describe("computeWardFirstEvents", () => {
     });
     expect(wards.size).toBe(71);
     expect([...wards.values()].filter((w) => w.date.startsWith("2026-10")).length).toBe(20);
+  });
+});
+
+describe("computeRealWards (the rule shared by founder metrics and the public map)", () => {
+  const isTeam = (e: string | null | undefined) => (e ?? "").endsWith("@wardsignup.com") || e === "bondesign@gmail.com";
+  const sheet = (id: string, organization_id: string | null, created_by: string | null = null) => ({
+    id,
+    organization_id,
+    created_by,
+    user_email: null,
+    created_at: "2026-10-01T10:00:00Z",
+  });
+
+  it("counts organizations with a published sheet whose owner is not a team account, and lists their sheets", () => {
+    const { wards, teamSheets } = computeRealWards({
+      orgs: [
+        { ...org("real"), owner_id: "u-real" },
+        { ...org("team"), owner_id: "u-team" },
+        { ...org("empty"), owner_id: "u-empty" },
+        { ...org("handed"), created_by: "u-founder", owner_id: "u-leader" },
+      ],
+      sheets: [
+        sheet("s1", "real"),
+        sheet("s2", "real"),
+        sheet("s3", "team"),
+        sheet("s4", "empty"), // no session
+        sheet("s5", "handed", "u-founder"), // founder made it, a real leader owns it now
+        sheet("s6", null, "u-real"), // not in a ward
+      ],
+      campaignsWithSessions: new Set(["s1", "s2", "s3", "s5", "s6"]),
+      emailByUserId: new Map([
+        ["u-real", "leader@example.com"],
+        ["u-team", "jonathan@wardsignup.com"],
+        ["u-empty", "x@example.com"],
+        ["u-founder", "bondesign@gmail.com"],
+        ["u-leader", "bishop@example.com"],
+      ]),
+      isTeam,
+    });
+    expect([...wards.keys()].sort()).toEqual(["handed", "real"]);
+    expect(wards.get("real")!.sheetIds.sort()).toEqual(["s1", "s2"]);
+    expect(wards.get("handed")!.sheetIds).toEqual(["s5"]);
+    expect([...teamSheets]).toEqual(["s3"]);
   });
 });

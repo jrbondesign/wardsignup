@@ -36,4 +36,15 @@ describe("PublicGeographyMap count line", () => {
     render(<PublicGeographyMap />);
     expect(await line()).toBe("Creators & signups from 200 cities · 1007 people");
   });
+
+  it("shows only the all time ward count, with no note about wards on the map", async () => {
+    mockApi({
+      totalWards: 82,
+      plottedWards: 57,
+      cities: [city, { ...city, city: "Ogden", userCount: 0, wardCount: 1 }],
+    });
+    const { container } = render(<PublicGeographyMap />);
+    expect(await line()).toBe("Creators & signups from 82 wards · 200 cities · 1007 people");
+    expect(container.textContent).not.toMatch(/on the map|not plotted|plotted/i);
+  });
 });

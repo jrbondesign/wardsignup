@@ -25,7 +25,7 @@ describe("geography-wards cron", () => {
     mockCityRefresh.mockReset().mockResolvedValue({ refreshed: true, totalCities: 1, totalUsers: 1 });
     mockRefresh.mockReset().mockResolvedValue({
       refreshed: true,
-      result: { totalWards: 12, sheets: 20, organizations: 14, mergedByWardName: 2 },
+      result: { totalWards: 12, plottedWards: 9, placedByOrganizer: 2, placedBySheet: 7 },
     });
   });
   afterEach(() => jest.useRealTimers());
@@ -48,6 +48,25 @@ describe("geography-wards cron", () => {
     const second = await (await GET(req())).json();
     expect(mockCityRefresh).toHaveBeenCalledTimes(1);
     expect(second.cityTotalsBackfill).toBeUndefined();
+  });
+
+  it("reruns the ward refresh exactly once so every ward shows without waiting a day", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-05T23:20:00Z"), doNotFake: ["nextTick", "setImmediate"] });
+    mockClaim.mockImplementation(async (job: string) =>
+      job === "geography-all-wards-backfill" ? { claimed: true } : { claimed: false },
+    );
+    const first = await (await GET(req())).json();
+    expect(mockClaim).toHaveBeenCalledWith(
+      "geography-all-wards-backfill",
+      new Date("2026-12-05T07:00:00.000Z"),
+    );
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(first).toMatchObject({ allWardsBackfill: { ran: true, refreshed: true, totalWards: 12 } });
+
+    mockClaim.mockResolvedValue({ claimed: false });
+    const second = await (await GET(req())).json();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(second.allWardsBackfill).toBeUndefined();
   });
 
   it("is scheduled hourly", () => {

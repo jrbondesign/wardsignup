@@ -11,7 +11,7 @@ import {
   emailCaptureWindowStart,
   type CaptureSignupRow,
 } from "@/lib/email-capture-rate";
-import { isTeamEmail, teamSheetIds } from "@/lib/team-accounts";
+import { isTeamEmail } from "@/lib/team-accounts";
 import {
   addMonths,
   addWeeks,
@@ -22,8 +22,9 @@ import {
 } from "@/lib/metrics-weeks";
 import { buildCoreWeekly, lastWeekKeys } from "@/lib/core-metrics";
 import { fetchAllRows } from "@/lib/supabase-paging";
+import { listAllAuthUsers } from "@/lib/real-wards";
 import { attachCreatorIdentity, fetchCreatorIdentity, type CreatorIdentityClient } from "@/lib/creator-identity";
-import { computeWardFirstEvents, type OrgWithAttribution, type WardCampaign } from "@/lib/new-wards";
+import { computeRealWards, type OrgWithAttribution, type WardCampaign } from "@/lib/new-wards";
 import { weekGapStatus } from "@/lib/tracking-gaps";
 import { UncacheableMetricsBody } from "@/lib/uncacheable-metrics-body";
 
@@ -70,33 +71,6 @@ type CreatorBreakdownRow = {
   session_count: number | string;
   signup_count: number | string;
 };
-
-/** Paginate through all auth users (Supabase default page size is 1000). */
-async function listAllAuthUsers(
-  admin: SupabaseClient,
-): Promise<{ users: User[]; complete: boolean }> {
-  const all: User[] = [];
-  let page = 1;
-  const perPage = 1000;
-  const maxPages = 100;
-  let complete = true;
-  for (;;) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
-    if (error) throw error;
-    const batch = data.users ?? [];
-    all.push(...batch);
-    if (batch.length < perPage) break;
-    page += 1;
-    if (page > maxPages) {
-      console.warn(
-        `metrics: listUsers stopped at ${maxPages * perPage} accounts (safety cap)`,
-      );
-      complete = false;
-      break;
-    }
-  }
-  return { users: all, complete };
-}
 
 function num(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -715,21 +689,14 @@ async function computeMetricsBody(brandFilter: string | null) {
   // Team / test sheets: classified by the ward's CURRENT owner (falls back to the
   // creator for sheets with no ward). One rule for New wards, email capture and the strip.
   const emailByUserId = new Map(allAuthUsers.map((u) => [u.id, u.email ?? null]));
-  const wardOwnerById = new Map(
-    orgsWithCampaigns.map((o) => [o.id, o.owner_id ?? o.created_by ?? null]),
-  );
-  const teamSheets = teamSheetIds({
-    sheets: campaignsSlim,
-    wardOwnerById,
-    emailByUserId,
-    isTeam: (e) => isTeamEmail(e, skipEmails),
-  });
-
-  const orgFirstEventMap = computeWardFirstEvents({
+  // Same rule as the public map's ward count (lib/new-wards computeRealWards).
+  const { wards: orgFirstEventMap, teamSheets } = computeRealWards({
     orgs: orgsWithCampaigns,
+    sheets: campaignsSlim,
     campaigns: campaignsWithSessions,
     campaignsWithSessions: campaignsWithSessionsSet,
-    teamSheets,
+    emailByUserId,
+    isTeam: (e) => isTeamEmail(e, skipEmails),
   });
 
   // Phoenix calendar months (YYYY-MM).

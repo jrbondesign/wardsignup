@@ -31,13 +31,15 @@ interface CityData {
   latitude: number;
   longitude: number;
   userCount: number;
+  /** Wards placed in this city (all time). Absent when none. */
+  wardCount?: number;
 }
 
 interface GeographyData {
   cities: CityData[];
   totalCities: number;
   totalUsers: number;
-  /** Distinct wards behind the map events; absent until the first daily ward refresh. */
+  /** Every ward, all time (same count as founder metrics); absent until the first daily ward refresh. */
   totalWards?: number;
   /** When the cached snapshot row was last written (absent for the baked fallback). */
   refreshedAt?: string;
@@ -171,10 +173,17 @@ export default function PublicGeographyMap() {
                     {city.city}
                     {city.country ? `, ${city.country}` : ""}
                   </div>
-                  <div className="text-[#5A8399] text-xs mt-1">
-                    {city.userCount}{" "}
-                    {city.userCount === 1 ? "person" : "people"}
-                  </div>
+                  {city.wardCount ? (
+                    <div className="text-[#5A8399] text-xs mt-1">
+                      {city.wardCount} {wardCountLabel(city.wardCount)}
+                    </div>
+                  ) : null}
+                  {city.userCount > 0 ? (
+                    <div className="text-[#5A8399] text-xs mt-1">
+                      {city.userCount}{" "}
+                      {city.userCount === 1 ? "person" : "people"}
+                    </div>
+                  ) : null}
                 </div>
               </Popup>
             </CircleMarker>
@@ -183,8 +192,8 @@ export default function PublicGeographyMap() {
       </div>
 
       <div className="text-[11px] text-[#7A9BAE] text-center leading-relaxed">
-        One pin per city for event creators and people who signed up. City
-        level location data only, never street or IP data.{" "}
+        One pin per city for wards, event creators and people who signed up.
+        City level location data only, never street or IP data.{" "}
         <span data-testid="geography-map-updated">
           {updatedDate ? `Updated ${updatedDate}.` : "Updated daily."}
         </span>
