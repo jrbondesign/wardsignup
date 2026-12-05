@@ -10,6 +10,7 @@ import ReconnectGoogleBanner from "@/components/event/ReconnectGoogleBanner";
 import CreatorRemindersNote from "@/components/CreatorRemindersNote";
 import { useAdminEvent } from "@/components/admin/hooks/useAdminEvent";
 import { deriveAdminEventView } from "@/components/admin/hooks/deriveAdminEventView";
+import { useOrgFeatures } from "@/lib/use-org-features";
 import AdminCoverImage from "@/components/admin/sections/AdminCoverImage";
 import AdminEventActions from "@/components/admin/sections/AdminEventActions";
 import AdminEventStats from "@/components/admin/sections/AdminEventStats";
@@ -44,6 +45,7 @@ export default function AdminPage({ params }: { params: Promise<{ id: string }> 
     toastMessage,
     viewerCanManage,
   } = ctx;
+  const orgFeatures = useOrgFeatures((event as { organization_id?: string | null } | null)?.organization_id ?? null);
 
   if (loading) {
     return (
@@ -70,7 +72,7 @@ export default function AdminPage({ params }: { params: Promise<{ id: string }> 
 
   if (!event) return null;
 
-  const view = { ...ctx, event, ...deriveAdminEventView({ ...ctx, event }) };
+  const view = { ...ctx, event, ...deriveAdminEventView({ ...ctx, event }), coverEnabled: orgFeatures.coverImages };
   const {
     coverEnabled,
     handleConfirmRemove,
