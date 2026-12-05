@@ -40,10 +40,35 @@ async function runCityTotalsBackfillOnce() {
 }
 
 /**
+ * One time rerun of the ward refresh so the map switches to every ward, all
+ * time (the founder metrics rule, with ward pins) on the first cron run after
+ * deploy instead of waiting for the next 8 AM run. Same pattern as the city
+ * totals job above. Safe to delete once it has run.
+ */
+const ALL_WARDS_BACKFILL_JOB = "geography-all-wards-backfill";
+const ALL_WARDS_BACKFILL_BUCKET = new Date("2026-12-05T07:00:00.000Z");
+
+async function runAllWardsBackfillOnce() {
+  const claim = await claimCronRun(ALL_WARDS_BACKFILL_JOB, ALL_WARDS_BACKFILL_BUCKET);
+  if (!claim.claimed) return { ran: false as const };
+  try {
+    const result = await refreshWardCount();
+    return result.refreshed
+      ? ({ ran: true as const, refreshed: true, ...result.result })
+      : ({ ran: true as const, refreshed: false, reason: result.reason });
+  } catch (err) {
+    console.error("geography-wards cron: all wards backfill:", err);
+    captureServerException(err, { route: "cron:geography-wards:all-wards-backfill" });
+    return { ran: true as const, refreshed: false, reason: "error" };
+  }
+}
+
+/**
  * Daily ward count for the line above the public map.
  * Scheduled hourly (vercel.json "20 * * * *") but does real work once per
  * Phoenix day: the first run at or after 8 AM Arizona claims the day, so the
- * count refreshes about 20 minutes after the cities and people counts.
+ * count refreshes about 20 minutes after the cities and people counts. The
+ * count is every ward, all time, placed by city (see lib/geography-wards).
  * Secured with Authorization: Bearer CRON_SECRET.
  */
 export async function GET(request: NextRequest) {
@@ -61,7 +86,11 @@ export async function GET(request: NextRequest) {
   }
 
   const backfill = await runCityTotalsBackfillOnce();
-  const extra = backfill.ran ? { cityTotalsBackfill: backfill } : {};
+  const wardsBackfill = await runAllWardsBackfillOnce();
+  const extra = {
+    ...(backfill.ran ? { cityTotalsBackfill: backfill } : {}),
+    ...(wardsBackfill.ran ? { allWardsBackfill: wardsBackfill } : {}),
+  };
 
   const claim = await claimCronRun("geography-wards", phoenixDayStartUtc());
   if (!claim.claimed) {

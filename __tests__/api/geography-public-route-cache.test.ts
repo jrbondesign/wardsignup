@@ -6,8 +6,13 @@ jest.mock("@/lib/geography-cache", () => ({
   ...jest.requireActual("@/lib/geography-cache"),
   resolveGeographyPayload: () => mockResolve(),
 }));
-const mockWards = jest.fn(async (): Promise<number | undefined> => undefined);
-jest.mock("@/lib/geography-wards", () => ({ readWardCount: () => mockWards() }));
+const mockWards = jest.fn(
+  async (): Promise<{ totalWards: number; wardCities?: unknown[] } | undefined> => undefined,
+);
+jest.mock("@/lib/geography-wards", () => ({
+  ...jest.requireActual("@/lib/geography-wards"),
+  readWardSummary: () => mockWards(),
+}));
 
 import { GET, dynamic } from "@/app/api/geography/public/route";
 import {
@@ -94,12 +99,33 @@ describe("GET /api/geography/public cache headers", () => {
 describe("GET /api/geography/public ward count", () => {
   it("adds totalWards to the cached payload when the ward row exists", async () => {
     mockResolve.mockResolvedValue(cachePayload);
-    mockWards.mockResolvedValue(82);
+    mockWards.mockResolvedValue({ totalWards: 82 });
     const res = await GET();
     const body = await res.json();
     expect(body.totalWards).toBe(82);
     expect(body.totalCities).toBe(1);
     expect(res.headers.get("CDN-Cache-Control")).toBe(GEOGRAPHY_PUBLIC_CACHE_CONTROL);
+  });
+
+  it("adds a pin for each ward city and exposes only city level counts", async () => {
+    mockResolve.mockResolvedValue(cachePayload);
+    mockWards.mockResolvedValue({
+      totalWards: 82,
+      wardCities: [
+        { city: "Mesa", country: "US", latitude: 33.4, longitude: -111.8, wardCount: 2 },
+        { city: "Ogden", country: "US", latitude: 41.2, longitude: -111.96, wardCount: 1 },
+      ],
+    });
+    const res = await GET();
+    const body = await res.json();
+    expect(body.totalWards).toBe(82);
+    expect(body).not.toHaveProperty("plottedWards");
+    expect(body.cities).toEqual([
+      { ...city, wardCount: 2 },
+      { city: "Ogden", country: "US", latitude: 41.2, longitude: -111.96, userCount: 0, wardCount: 1 },
+    ]);
+    expect(res.headers.get("CDN-Cache-Control")).toBe(GEOGRAPHY_PUBLIC_CACHE_CONTROL);
+    expect(JSON.stringify(body)).not.toMatch(/@|email|owner|address/i);
   });
 
   it("leaves totalWards out before the first ward refresh", async () => {

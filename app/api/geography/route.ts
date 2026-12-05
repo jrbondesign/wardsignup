@@ -5,6 +5,7 @@ import {
   GEOGRAPHY_PUBLIC_CACHE_CONTROL,
   resolveGeographyPayload,
 } from "@/lib/geography-cache";
+import { readWardSummary, withWardSummary } from "@/lib/geography-wards";
 
 export const maxDuration = 60;
 
@@ -36,7 +37,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const payload = await resolveGeographyPayload();
+    const [geo, wardSummary] = await Promise.all([resolveGeographyPayload(), readWardSummary()]);
+    const payload = withWardSummary(geo, wardSummary);
     return NextResponse.json(payload, {
       headers: {
         "Cache-Control": GEOGRAPHY_PUBLIC_CACHE_CONTROL,
