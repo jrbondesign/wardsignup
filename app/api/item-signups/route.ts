@@ -150,7 +150,7 @@ export async function POST(request: Request) {
     if (storeKey) await store.set(storeKey, payload);
 
     // First-touch attribution (PR #69). Needs migration
-    // 20261018120000_item_signup_attribution.sql; until it's applied the update
+    // 20261205140000_item_signup_attribution.sql; until it's applied the update
     // fails, is logged, and the signup still succeeds.
     await persistSignupAttribution(
       admin,

@@ -1,7 +1,7 @@
 /**
  * First-touch attribution on signup rows (columns from PR #69's migration
  * 20261016120000_attribution_tracking.sql on `signups`, and
- * 20261018120000_item_signup_attribution.sql on `item_signups`).
+ * 20261205140000_item_signup_attribution.sql on `item_signups`).
  *
  * The client sends these with every signup (lib/attribution.ts
  * getAttributionForSubmission). Values are untrusted: trimmed, capped and
