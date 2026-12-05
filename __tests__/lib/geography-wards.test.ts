@@ -50,6 +50,12 @@ describe("placeWards", () => {
     expect(res).toMatchObject({ plotted: 1, byOrganizer: 0, bySheet: 1 });
   });
 
+  it("prefers the current owner and only uses the creator when the owner has no known city", () => {
+    const rows = [org(U1, "Mesa", 2), org(U2, "Dallas", 50, 32.8, -96.8)];
+    expect(placeWards([ward("o1", [U1, U2], [])], rows, []).cities[0]!.city).toBe("Mesa");
+    expect(placeWards([ward("o1", [U1, U2], [])], [org(U2, "Dallas", 50, 32.8, -96.8)], []).cities[0]!.city).toBe("Dallas");
+  });
+
   it("keeps a ward with no location counted elsewhere but gives it no pin", () => {
     const res = placeWards([ward("o1", [U1], [A]), ward("o2", [U2], [B])], [org(U1, "Mesa", 1)], []);
     expect(res.plotted).toBe(1);

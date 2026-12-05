@@ -38,7 +38,11 @@ export async function listAllAuthUsers(
 /** One counted ward, with what is needed to place it on the map. */
 export interface RealWard {
   orgId: string;
-  /** Current owner and original creator of the organization. */
+  /**
+   * Current owner first, then the original creator, leaving out team and test
+   * accounts (a ward a founder set up and handed to a real leader must not be
+   * placed where the founder lives).
+   */
   ownerIds: string[];
   /** Published, non team sheets (campaigns with a session) in the ward. */
   sheetIds: string[];
@@ -75,16 +79,20 @@ export async function fetchRealWards(admin: SupabaseClient): Promise<RealWard[] 
   if (!auth.complete) return null;
 
   const skipEmails = founderNotifySkipEmails();
+  const emailByUserId = new Map(auth.users.map((u) => [u.id, u.email ?? null]));
+  const isTeam = (e: string | null | undefined) => isTeamEmail(e, skipEmails);
   const { wards } = computeRealWards({
     orgs,
     sheets,
     campaignsWithSessions: new Set(sessionRows.map((s) => s.campaign_id)),
-    emailByUserId: new Map(auth.users.map((u) => [u.id, u.email ?? null])),
-    isTeam: (e) => isTeamEmail(e, skipEmails),
+    emailByUserId,
+    isTeam,
   });
   return [...wards.entries()].map(([orgId, w]) => ({
     orgId,
-    ownerIds: [w.orgData.owner_id, w.orgData.created_by].filter((v): v is string => Boolean(v)),
+    ownerIds: [...new Set([w.orgData.owner_id, w.orgData.created_by])].filter(
+      (id): id is string => Boolean(id) && !isTeam(emailByUserId.get(id as string)),
+    ),
     sheetIds: w.sheetIds,
   }));
 }

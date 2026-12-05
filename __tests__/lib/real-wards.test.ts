@@ -48,7 +48,22 @@ describe("fetchRealWards", () => {
 
   it("returns the wards founder metrics counts, with the ids needed to place them", async () => {
     const wards = await fetchRealWards(fakeAdmin(tables, users));
-    expect(wards).toEqual([{ orgId: "o-real", ownerIds: ["u1", "u1"], sheetIds: ["c1"] }]);
+    expect(wards).toEqual([{ orgId: "o-real", ownerIds: ["u1"], sheetIds: ["c1"] }]);
+  });
+
+  it("never places a handed off ward by the founder who set it up", async () => {
+    const handed = {
+      organizations: [{ id: "o-h", created_by: "u-founder", owner_id: "u-leader" }, { id: "o-x", created_by: "u-founder", owner_id: "u-founder" }],
+      campaigns: [camp("c9", "o-h"), camp("c8", "o-x")],
+      sessions: [{ campaign_id: "c9" }, { campaign_id: "c8" }],
+    };
+    const wards = await fetchRealWards(
+      fakeAdmin(handed, [
+        { id: "u-founder", email: "bondesign+x@gmail.com" },
+        { id: "u-leader", email: "bishop@example.com" },
+      ]),
+    );
+    expect(wards).toEqual([{ orgId: "o-h", ownerIds: ["u-leader"], sheetIds: ["c9"] }]);
   });
 
   it("returns nothing rather than a partial count when the auth user list may be cut off", async () => {

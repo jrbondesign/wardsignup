@@ -20,7 +20,8 @@ import { TEAM_EMAIL_HOGQL_REGEX } from "@/lib/team-accounts";
  *
  * Where a ward goes: the best location we already have, nothing new collected.
  *   1. The organizer's own PostHog GeoIP city, all time, on any event from
- *      their signed in account (owner, creator, or creator of a sheet).
+ *      their signed in account (current owner, else the original creator;
+ *      team and test accounts never place a ward).
  *   2. Otherwise the most common GeoIP city of the people on the ward's sheets
  *      (viewers and signups), all time, leaving out team members.
  * Datacenter cities are dropped in both. A ward with neither stays counted but
@@ -210,13 +211,16 @@ export function placeWards(
   let byOrganizer = 0;
   let bySheet = 0;
   for (const ward of wards) {
-    const organizer = new Map<string, Tally>();
+    // Current owner first; the original creator only when the owner has no known city.
+    let pick: Tally | null = null;
     for (const id of new Set(ward.ownerIds.map((v) => v.toLowerCase()))) {
+      const own = new Map<string, Tally>();
       for (const r of byUser.get(id) ?? []) {
-        if (r.n > 0 && usablePoint(r.city, r.lat, r.lng)) add(organizer, r.city, r.country, r.n, r.n, r.lat, r.lng);
+        if (r.n > 0 && usablePoint(r.city, r.lat, r.lng)) add(own, r.city, r.country, r.n, r.n, r.lat, r.lng);
       }
+      pick = best(own);
+      if (pick) break;
     }
-    let pick = best(organizer);
     if (pick) {
       byOrganizer += 1;
     } else {
