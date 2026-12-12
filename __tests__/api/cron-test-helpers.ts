@@ -23,6 +23,7 @@ const CHAIN_METHODS = [
   "lt",
   "order",
   "limit",
+  "range",
   "maybeSingle",
   "single",
 ] as const;

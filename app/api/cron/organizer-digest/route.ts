@@ -13,6 +13,11 @@ import { isBrevoCutoverEnabled } from "@/lib/email-cutover-config";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
+/** PostgREST returns at most 1,000 rows per request. */
+const SESSION_PAGE_SIZE = 1000;
+/** Campaign ids per sessions query, to keep the .in() URL short. */
+const SESSION_ID_CHUNK = 100;
+
 /**
  * Vercel Cron / GH Actions pinger: daily digest for organizers who opted in
  * and ALL assigned event leaders (regardless of organizer_digest_enabled),
@@ -122,28 +127,57 @@ export async function GET(request: NextRequest) {
   // past. Dates live on sessions (session_date; null = recurring weekly, which
   // counts as live). 2-day grace so a just-finished event still gets its final
   // summary.
+  //
+  // PostgREST caps every list response at 1,000 rows, so the live filter runs in
+  // the query and the result is paged in a stable order. Campaign ids go in
+  // chunks so the .in() list stays well under the request URL size limit.
+  // Any read error fails the run loudly: silently treating an event as not live
+  // would skip its digest with no trace.
   const ids = (campaigns ?? []).map((c) => (c as { id: string }).id);
   const liveCampaigns = new Set<string>();
   if (ids.length) {
     const grace = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
-    const { data: sess } = await admin
-      .from("sessions")
-      .select("campaign_id, session_date")
-      .in("campaign_id", ids);
-    for (const s of (sess ?? []) as Array<{
-      campaign_id: string;
-      session_date: string | null;
-    }>) {
-      if (s.session_date === null || s.session_date >= grace) {
-        liveCampaigns.add(s.campaign_id);
+    for (let i = 0; i < ids.length; i += SESSION_ID_CHUNK) {
+      const chunk = ids.slice(i, i + SESSION_ID_CHUNK);
+      for (let offset = 0; ; offset += SESSION_PAGE_SIZE) {
+        const { data: sess, error: sessErr } = await admin
+          .from("sessions")
+          .select("campaign_id")
+          .in("campaign_id", chunk)
+          .or(`session_date.is.null,session_date.gte.${grace}`)
+          .order("id", { ascending: true })
+          .range(offset, offset + SESSION_PAGE_SIZE - 1);
+        if (sessErr) {
+          console.error("organizer-digest cron sessions error:", sessErr);
+          captureServerException(sessErr, { route: "cron:organizer-digest" });
+          return NextResponse.json(
+            {
+              ok: false,
+              brandId,
+              error: "Failed to read live sessions",
+              feedbackAsk,
+            },
+            { status: 500 },
+          );
+        }
+        const batch = (sess ?? []) as Array<{ campaign_id: string }>;
+        for (const row of batch) liveCampaigns.add(row.campaign_id);
+        if (batch.length < SESSION_PAGE_SIZE) break;
       }
     }
   }
 
   let sent = 0;
   let skipped = 0;
+  // Why each event was skipped; the values add up to skipped.
+  const skippedBreakdown = {
+    notLive: 0,
+    noRecipient: 0,
+    nothingNew: 0,
+    noOrganizerEmail: 0,
+  };
   let acceptedOrQueued = 0;
   let retryableLeft = 0;
   const errors: string[] = [];
@@ -162,6 +196,7 @@ export async function GET(request: NextRequest) {
     try {
       if (!liveCampaigns.has(c.id)) {
         skipped += 1;
+        skippedBreakdown.notLive += 1;
         continue;
       }
       const leaderTo = leaderDigestRecipient(c, organizerEmail);
@@ -175,12 +210,14 @@ export async function GET(request: NextRequest) {
       const leaderDue = Boolean(leaderTo && !emailedOrganizers.has(leaderTo));
       if (!organizerDue && !leaderDue) {
         skipped += 1;
+        skippedBreakdown.noRecipient += 1;
         continue;
       }
       // Nothing new since the last digest: no email for anyone on this event.
       const needs = await campaignNeedsDigest(admin, c);
       if (!needs) {
         skipped += 1;
+        skippedBreakdown.nothingNew += 1;
         continue;
       }
 
@@ -198,6 +235,7 @@ export async function GET(request: NextRequest) {
           errors.push(`${c.id}: ${result.error || "retryable"}`);
         } else if (result.skipped === "no_organizer_email") {
           skipped += 1;
+          skippedBreakdown.noOrganizerEmail += 1;
         } else {
           errors.push(`${c.id}: ${result.error || "send failed"}`);
         }
@@ -245,6 +283,7 @@ export async function GET(request: NextRequest) {
     brandId,
     sent,
     skipped,
+    skippedBreakdown,
     errors: errors.length ? errors : undefined,
     feedbackAsk,
   });

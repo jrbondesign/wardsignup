@@ -79,13 +79,41 @@ function campaign(id: string, extra: Partial<CampaignRow> = {}): CampaignRow {
   };
 }
 
+type SessionRow = { campaign_id: string; session_date: string | null };
+
+/**
+ * Plays PostgREST for the sessions table: applies the live filter from the
+ * .or() op (null date or on or after the grace cutoff), the .in() campaign
+ * list, and the .range() window, so the route has to filter and page
+ * correctly to see the right rows.
+ */
+function sessionsPage(q: QueryRecord, sessions: SessionRow[]): SessionRow[] {
+  const or = String(hasOp(q, "or")?.args[0] ?? "");
+  const cutoff = /session_date\.gte\.(\d{4}-\d{2}-\d{2})/.exec(or)?.[1];
+  const inIds = hasOp(q, "in")?.args[1] as string[] | undefined;
+  const range = hasOp(q, "range")?.args as [number, number] | undefined;
+  let rows = sessions.filter((s) => !inIds || inIds.includes(s.campaign_id));
+  if (cutoff) rows = rows.filter((s) => s.session_date === null || s.session_date >= cutoff);
+  return range ? rows.slice(range[0], range[1] + 1) : rows;
+}
+
 function setup(opts: {
   campaigns?: CampaignRow[];
   listError?: { message: string };
-  sessions?: Array<{ campaign_id: string; session_date: string | null }>;
+  sessions?: SessionRow[];
+  sessionsError?: { message: string };
+  /** Overrides the sessions result for a page (call index, from 0). */
+  sessionsResolver?: (q: QueryRecord, call: number) => QueryResult;
 }) {
+  let sessionCalls = 0;
   const resolve = (q: QueryRecord): QueryResult => {
-    if (q.table === "sessions") return { data: opts.sessions ?? [], error: null };
+    if (q.table === "sessions") {
+      const call = sessionCalls;
+      sessionCalls += 1;
+      if (opts.sessionsResolver) return opts.sessionsResolver(q, call);
+      if (opts.sessionsError) return { data: null, error: opts.sessionsError };
+      return { data: sessionsPage(q, opts.sessions ?? []), error: null };
+    }
     if (q.table === "campaigns" && !hasOp(q, "update")) {
       return { data: opts.campaigns ?? [], error: opts.listError ?? null };
     }
@@ -265,5 +293,142 @@ describe("/api/cron/organizer-digest", () => {
     const body = await (await GET(cronRequest(PATH, SECRET))).json();
     expect(body.errors).toEqual(["c1: resend 500"]);
     expect(stampedIds(queries)).toEqual([]);
+  });
+
+  it("filters live sessions in the query and pages them in a stable order", async () => {
+    const { queries } = setup({
+      campaigns: [campaign("c1")],
+      sessions: [{ campaign_id: "c1", session_date: "2026-10-25" }],
+    });
+    await GET(cronRequest(PATH, SECRET));
+    const q = queries.find((x) => x.table === "sessions")!;
+    // NOW is 2026-10-18, so the 2 day grace cutoff is 2026-10-16.
+    expect(q.ops).toContainEqual({
+      method: "or",
+      args: ["session_date.is.null,session_date.gte.2026-10-16"],
+    });
+    expect(q.ops).toContainEqual({ method: "order", args: ["id", { ascending: true }] });
+    expect(q.ops).toContainEqual({ method: "range", args: [0, 999] });
+  });
+
+  it("treats a campaign as live when its session is past the first 1,000 session rows", async () => {
+    // Page 1 is 1,000 live sessions for campaign "c1". Campaign "late" only
+    // has a session on page 2, which the old unpaged read never saw.
+    const page1: SessionRow[] = Array.from({ length: 1000 }, () => ({
+      campaign_id: "c1",
+      session_date: "2026-10-25",
+    }));
+    const page2: SessionRow[] = [{ campaign_id: "late", session_date: "2026-10-25" }];
+    const { queries } = setup({
+      campaigns: [campaign("c1"), campaign("late")],
+      sessionsResolver: (q) => {
+        const range = hasOp(q, "range")!.args as [number, number];
+        return { data: range[0] === 0 ? page1 : page2, error: null };
+      },
+    });
+    const body = await (await GET(cronRequest(PATH, SECRET))).json();
+    const sessionQueries = queries.filter((x) => x.table === "sessions");
+    expect(sessionQueries.map((x) => hasOp(x, "range")!.args)).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(mockSend.mock.calls.map((c) => c[1])).toEqual(["c1", "late"]);
+    expect(stampedIds(queries)).toEqual(["c1", "late"]);
+    expect(body).toMatchObject({ ok: true, sent: 2, skipped: 0 });
+  });
+
+  it("stops paging after a short page", async () => {
+    const { queries } = setup({
+      campaigns: [campaign("c1")],
+      sessions: [{ campaign_id: "c1", session_date: "2026-10-25" }],
+    });
+    await GET(cronRequest(PATH, SECRET));
+    expect(queries.filter((x) => x.table === "sessions")).toHaveLength(1);
+  });
+
+  it("splits a long campaign list into several sessions queries", async () => {
+    const many = Array.from({ length: 250 }, (_, i) => campaign(`c${i}`));
+    const { queries } = setup({
+      campaigns: many,
+      sessions: many.map((c) => ({ campaign_id: c.id, session_date: "2026-10-25" })),
+    });
+    const body = await (await GET(cronRequest(PATH, SECRET))).json();
+    const sizes = queries
+      .filter((x) => x.table === "sessions")
+      .map((x) => (hasOp(x, "in")!.args[1] as string[]).length);
+    expect(sizes).toEqual([100, 100, 50]);
+    expect(body.skippedBreakdown.notLive).toBe(0);
+    expect(mockSend).toHaveBeenCalledTimes(250);
+  });
+
+  it("fails loudly with 500 when the sessions read errors, and sends nothing", async () => {
+    const { queries } = setup({
+      campaigns: [campaign("c1")],
+      sessionsError: { message: "sessions down" },
+    });
+    const res = await GET(cronRequest(PATH, SECRET));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({
+      ok: false,
+      error: "Failed to read live sessions",
+      feedbackAsk: FEEDBACK,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "organizer-digest cron sessions error:",
+      { message: "sessions down" },
+    );
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(stampedIds(queries)).toEqual([]);
+  });
+
+  it("fails loudly when a later page errors instead of using the partial result", async () => {
+    const page1: SessionRow[] = Array.from({ length: 1000 }, () => ({
+      campaign_id: "c1",
+      session_date: "2026-10-25",
+    }));
+    setup({
+      campaigns: [campaign("c1")],
+      sessionsResolver: (_q, call) =>
+        call === 0
+          ? { data: page1, error: null }
+          : { data: null, error: { message: "page 2 failed" } },
+    });
+    const res = await GET(cronRequest(PATH, SECRET));
+    expect(res.status).toBe(500);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it("reports why events were skipped in skippedBreakdown", async () => {
+    mockNeeds.mockImplementation(async (_admin, c) => c.id !== "quiet");
+    mockSend.mockImplementation(async (_admin, id, _kind, opts) =>
+      id === "noEmail"
+        ? { ok: false, skipped: "no_organizer_email" }
+        : { ok: true, sentTo: opts?.to },
+    );
+    setup({
+      campaigns: [
+        campaign("live"),
+        campaign("past"),
+        campaign("quiet"),
+        campaign("dupe", { user_email: "ORG-live@example.com" }),
+        campaign("noEmail"),
+      ],
+      sessions: [
+        { campaign_id: "live", session_date: "2026-10-25" },
+        { campaign_id: "past", session_date: "2026-10-15" },
+        { campaign_id: "quiet", session_date: "2026-10-25" },
+        { campaign_id: "dupe", session_date: "2026-10-25" },
+        { campaign_id: "noEmail", session_date: "2026-10-25" },
+      ],
+    });
+    const body = await (await GET(cronRequest(PATH, SECRET))).json();
+    expect(body.sent).toBe(1);
+    expect(body.skipped).toBe(4);
+    expect(body.skippedBreakdown).toEqual({
+      notLive: 1,
+      noRecipient: 1,
+      nothingNew: 1,
+      noOrganizerEmail: 1,
+    });
   });
 });
