@@ -43,6 +43,31 @@ function dayButton(day: number) {
   return screen.getByRole("button", { name: new RegExp(`^${day}(?:,|$)`) });
 }
 
+function upcomingRange(): [Date, Date] {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() + 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 2);
+  return [start, end];
+}
+
+async function clickCalendarDay(
+  user: ReturnType<typeof userEvent.setup>,
+  calendar: HTMLElement,
+  date: Date,
+) {
+  const label = date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  for (let i = 0; i < 14; i++) {
+    const header = calendar.querySelector("div.flex.items-center.justify-between");
+    if (!header) throw new Error("calendar header missing");
+    if (header.textContent?.includes(label)) break;
+    const next = header.querySelectorAll("button")[1];
+    await user.click(next);
+  }
+  await user.click(dayButton(date.getDate()));
+}
+
 describe("Create form Continue with an incomplete date range", () => {
   const scrollIntoView = jest.fn();
 
@@ -89,14 +114,15 @@ describe("Create form Continue with an incomplete date range", () => {
     expect(calendar.getAttribute("data-error-pulse")).toBe("2");
     expect(screen.getByTestId("date-range-missing-error")).toBeInTheDocument();
 
-    await user.click(dayButton(16));
+    const [startDay, endDay] = upcomingRange();
+    await clickCalendarDay(user, calendar, startDay);
     expect(screen.queryByTestId("date-range-missing-error")).not.toBeInTheDocument();
     expect(calendar).not.toHaveClass("ws-date-range-error");
     expect(calendar.getAttribute("aria-describedby")).toBeNull();
     expect(calendar.getAttribute("aria-invalid")).toBeNull();
     expect(screen.getByText("Now tap the end date.")).toBeInTheDocument();
 
-    await user.click(dayButton(21));
+    await clickCalendarDay(user, calendar, endDay);
     expect(screen.queryByTestId("date-range-missing-error")).not.toBeInTheDocument();
     expect(calendar).not.toHaveClass("ws-date-range-error");
   });
@@ -109,7 +135,8 @@ describe("Create form Continue with an incomplete date range", () => {
     await user.click(continueBtn);
     expect(screen.getByTestId("date-range-missing-error")).toBeInTheDocument();
 
-    await user.click(dayButton(16));
+    const [startDay] = upcomingRange();
+    await clickCalendarDay(user, document.getElementById("create-date-range-calendar")!, startDay);
     expect(screen.queryByTestId("date-range-missing-error")).not.toBeInTheDocument();
 
     await user.click(continueBtn);
