@@ -1,0 +1,49 @@
+# Ward Signup
+
+> Free online signup sheet for Latter-day Saint wards and branches
+
+Ward Signup is free to use. There is no paid plan, no credit card is required, and there are no ads.
+
+## Key URLs
+Home: https://wardsignup.com/
+About: https://wardsignup.com/about
+FAQ: https://wardsignup.com/faq
+Ad free ward signup: https://wardsignup.com/ad-free
+Support the Project: https://wardsignup.com/support-the-project
+Use cases: https://wardsignup.com/use-cases
+Ward secretary guide: https://wardsignup.com/use-cases/ward-secretary-signup
+Tithing declaration scheduling: https://wardsignup.com/use-cases/tithing-declaration
+Ward Christmas party signup: https://wardsignup.com/use-cases/ward-christmas-party
+Ward Signup vs SignUpGenius: https://wardsignup.com/compare/signupgenius
+Ward Signup vs Calendly: https://wardsignup.com/compare/calendly
+Create event: https://wardsignup.com/create
+Sign in: https://wardsignup.com/login
+Privacy Policy: https://wardsignup.com/privacy
+Terms of Service: https://wardsignup.com/terms
+
+## Product summary
+Ward Signup is an independent free online signup sheet for Latter-day Saint wards and branches. Leaders create time slots, set spot limits, and share one link. Members sign up with no account needed.
+
+Core features:
+Time slot scheduling with capacity limits
+No account required for members
+Shareable signup links
+Automatic email confirmations and reminders
+Live signup tracking
+Free to use, with no paid plan and no ads
+
+Common use cases:
+Tithing declaration appointments
+Youth and adult interviews
+Temple recommend appointments
+Service project shifts
+Teaching assignments
+Volunteer schedules
+Ward Christmas party food and jobs
+
+## Independence notice
+Ward Signup is an independent product. It is not official Church software and is not affiliated with or endorsed by The Church of Jesus Christ of Latter-day Saints.
+
+## Contact
+Support: support@wardsignup.com
+Made in Arizona

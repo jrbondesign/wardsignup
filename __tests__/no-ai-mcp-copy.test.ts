@@ -94,7 +94,17 @@ describe("no AI or MCP copy", () => {
     expect(src).not.toMatch(/\bAI\b|\bA\.I\.|\bMCP\b|Model Context Protocol|\bClaude\b|ChatGPT|artificial intelligence/i);
   });
 
-  it("does not ship llms.txt", () => {
-    expect(fs.existsSync(path.join(root, "public/llms.txt"))).toBe(false);
+  it("ships llms.txt with current free pricing and no AI, MCP or Claude wording", () => {
+    const llmsPath = path.join(root, "public/llms.txt");
+    expect(fs.existsSync(llmsPath)).toBe(true);
+    const src = fs.readFileSync(llmsPath, "utf8");
+    expect(src).toMatch(/free to use/i);
+    expect(src).toMatch(/no paid plan/i);
+    expect(src).toMatch(/no ads/i);
+    expect(src).not.toMatch(/free during beta/i);
+    expect(src).not.toMatch(/free for up to 10 events/i);
+    expect(src).not.toMatch(/\bAI\b|\bA\.I\.|\bMCP\b|Model Context Protocol|\bClaude\b|ChatGPT|artificial intelligence/i);
+    expect(src).toContain("https://wardsignup.com/use-cases/tithing-declaration");
+    expect(src).toContain("https://wardsignup.com/support-the-project");
   });
 });
