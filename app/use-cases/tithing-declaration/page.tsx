@@ -64,7 +64,7 @@ export default async function TithingDeclarationPage() {
         "name": "Is there a free tithing declaration sign up sheet template?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Ward Signup is free for up to 10 events, so you can make an online tithing declaration sign up sheet without paying. There is also a printable sheet on this page for members who prefer paper."
+          "text": "Yes. Ward Signup is free to use. No credit card required, there is no paid plan, and there are no ads. You can make an online tithing declaration sign up sheet without paying. There is also a printable sheet on this page for members who prefer paper."
         }
       },
       {
@@ -381,7 +381,7 @@ export default async function TithingDeclarationPage() {
                 Is there a free tithing declaration sign up sheet template?
               </h3>
               <p className="text-[17px] leading-[1.7] text-[#2E5566]">
-                <strong>Yes.</strong> Ward Signup is free for up to 10 events, so you can make an online tithing declaration sign up sheet without paying. There is also a printable sheet on this page for members who prefer paper.
+                <strong>Yes.</strong> Ward Signup is free to use. No credit card required, there is no paid plan, and there are no ads. You can make an online tithing declaration sign up sheet without paying. There is also a printable sheet on this page for members who prefer paper.
               </p>
             </div>
 
