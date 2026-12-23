@@ -19,7 +19,7 @@ const MAX_PER_RUN = 300;
 /**
  * ~24h before dated sessions only (sessions.session_date set). Recurring slots without a date are skipped.
  * Secured with Authorization: Bearer CRON_SECRET.
- * Runs hourly (GitHub Actions + Vercel cron). Catches up any un-reminded eligible signup whose slot
+ * Runs hourly on Vercel cron. Catches up any un-reminded eligible signup whose slot
  * starts within the next ~25 hours and is still in the future, skipping signups created less than
  * 48 hours before their slot (they just got a confirmation email).
  */
@@ -62,8 +62,8 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Schedule: vercel.json "0 * * * *" (hourly, on the hour) plus the :35
-  // GitHub pinger. Hour buckets are the same instant in Phoenix and UTC.
+  // Schedule: vercel.json "0 * * * *" (hourly, on the hour). Hour buckets
+  // are the same instant in Phoenix and UTC.
   // Idempotency: one run per hour bucket. Reminders go out up to 25h before a slot, so an
   // hourly external ping is the intended cadence; a replay within the same
   // hour would re-send to anyone whose row hasn't been marked yet.
