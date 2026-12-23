@@ -22,8 +22,7 @@ import { withUtm } from "@/lib/utm";
 import { formatSessionSlotLabel } from "@/lib/slot-label";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-/** Shown in UI copy; a GitHub Actions pinger hits `/api/cron/organizer-faster` hourly (route claims one run per hour). */
-/** Shown in UI copy; Vercel cron runs `/api/cron/organizer-faster` every 30 minutes. */
+/** Shown in UI copy; Vercel cron hits `/api/cron/organizer-faster` hourly (route claims one run per hour). */
 export const FASTER_ALERT_SCHEDULE_LABEL = "at most every 3 hours";
 
 export async function resolveOrganizerEmail(

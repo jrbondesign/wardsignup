@@ -9,14 +9,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Faster alerts batch job — call on a ~30 minute schedule (e.g. external cron or Vercel Pro Cron).
- * Vercel Hobby only allows one daily cron in vercel.json; schedule this endpoint elsewhere,
- * or register a 30-minute schedule in vercel.json on Pro.
- * Sends only when there are new signups since organizer_last_instant_notify_at.
- * Secured with Authorization: Bearer CRON_SECRET
- * Pinged hourly at :35 by .github/workflows/email-pingers.yml (UTC hours; the
- * hour bucket is the same instant in Phoenix since Arizona is a whole-hour
- * offset).
+ * Faster alerts batch job. Sends only when there are new signups since
+ * organizer_last_instant_notify_at.
+ * Secured with Authorization: Bearer CRON_SECRET.
+ * Runs hourly at :35 via Vercel cron (vercel.json "35 * * * *"). GitHub
+ * Actions keeps workflow_dispatch only. UTC hours; the hour bucket is the
+ * same instant in Phoenix since Arizona is a whole-hour offset.
  */
 export async function GET(request: NextRequest) {
   const disabled = emailCronDisabledBody();
