@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run Jest tests the PR diff can reach; fall back to the full unit suite.
+# Suites that read source with readFileSync are invisible to Jest's
+# changedSince graph, so they are always included on the partial path.
 set -euo pipefail
 
 BASE_REF="${BASE_REF:-origin/main}"
@@ -19,12 +21,22 @@ if [ -z "$changed" ] || echo "$changed" | grep -Eq '(^|/)(package-lock\.json|pac
   exec npm test -- --ci --color
 fi
 
-tests="$(npx jest --changedSince="$BASE_REF" --listTests || true)"
-if [ -z "$tests" ]; then
+related_tests="$(npx jest --changedSince="$BASE_REF" --listTests || true)"
+if [ -z "$related_tests" ]; then
   echo "No tests related to this diff; running the full unit suite."
   exec npm test -- --ci --color
 fi
 
-echo "Running tests related to this diff:"
+repo_root="$(git rev-parse --show-toplevel)"
+source_text_tests="$(
+  grep -rlF --include='*.ts' --include='*.tsx' 'readFileSync' "$repo_root/__tests__" | sort || true
+)"
+
+tests="$(
+  printf '%s\n%s\n' "$related_tests" "$source_text_tests" | sed '/^$/d' | sort -u
+)"
+
+echo "Running tests related to this diff, plus source text suites:"
 echo "$tests"
-exec npx jest --ci --color --changedSince="$BASE_REF"
+mapfile -t test_files < <(printf '%s\n' "$tests")
+exec npx jest --ci --color "${test_files[@]}"
