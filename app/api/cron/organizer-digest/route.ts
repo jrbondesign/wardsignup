@@ -48,11 +48,10 @@ export async function GET(request: NextRequest) {
   }
 
   const auth = request.headers.get("authorization")?.trim();
-  // Driven by the hourly GitHub Actions pinger (see .github/workflows/
-  // participant-reminders.yml), same as organizer-faster and
-  // participant-reminders — those pings don't carry x-vercel-cron, so the
-  // Bearer CRON_SECRET is the sole auth here. Replay is bounded by the
-  // brand-scoped daily claimCronRun below (at most one real run per Arizona day).
+  // Vercel cron sends Authorization: Bearer CRON_SECRET. Manual GitHub
+  // workflow_dispatch pings use the same header. Bearer CRON_SECRET is the
+  // sole auth here. Replay is bounded by the brand-scoped daily claimCronRun
+  // below (at most one real run per Arizona day).
   if (auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

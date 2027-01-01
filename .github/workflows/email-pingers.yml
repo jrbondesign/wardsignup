@@ -1,15 +1,14 @@
 name: Email Pingers
 
-# Hourly pings for the hour bucketed email crons. Vercel Hobby only allows
-# daily crons, so these live here. Both routes claim one run per UTC hour
-# (claimCronRun + hourBucketDate), so overlapping pings from another
-# scheduler are harmless no-ops.
+# Scheduled runs live on Vercel cron:
+#   participant-reminders  "0 * * * *"
+#   organizer-faster       "35 * * * *"
+# Keep workflow_dispatch for a manual ping. Do not restore the schedule
+# trigger: that would double-invoke both endpoints if GitHub Actions billing
+# is restored. Both routes claim one run per UTC hour (claimCronRun +
+# hourBucketDate), so a manual ping in an hour that already ran is a no-op.
 
 on:
-  schedule:
-    # :35 past the hour, offset from other pingers that fire on the hour.
-    # GitHub cron is UTC; hourly jobs land at :35 Phoenix time too (UTC-7, no DST).
-    - cron: '35 * * * *'
   workflow_dispatch:
 
 jobs:

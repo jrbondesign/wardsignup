@@ -2,6 +2,9 @@
  * @jest-environment node
  */
 
+import fs from "fs";
+import path from "path";
+
 jest.mock("@/lib/supabase-admin", () => ({
   createServiceRoleClient: jest.fn(),
 }));
@@ -134,5 +137,17 @@ describe("/api/cron/organizer-faster", () => {
     expect(body.sent).toBe(0);
     expect(body.skipped).toBe(3);
     expect(body.errors).toEqual(["d: resend 500", "e: kaboom"]);
+  });
+});
+
+describe("organizer-faster scheduling", () => {
+  it("runs hourly via Vercel cron, with GitHub Actions limited to manual dispatch", () => {
+    const cfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"));
+    const cron = cfg.crons.find((c: { path: string }) => c.path === "/api/cron/organizer-faster");
+    expect(cron).toEqual({ path: "/api/cron/organizer-faster", schedule: "35 * * * *" });
+    const wf = fs.readFileSync(path.join(process.cwd(), ".github/workflows/email-pingers.yml"), "utf8");
+    expect(wf).toContain("workflow_dispatch:");
+    expect(wf).not.toMatch(/^\s*schedule:/m);
+    expect(wf).toContain("/api/cron/organizer-faster");
   });
 });

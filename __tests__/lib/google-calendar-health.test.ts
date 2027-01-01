@@ -227,12 +227,13 @@ describe("markConnectionBroken", () => {
 });
 
 describe("calendar-reconcile scheduling", () => {
-  it("runs every 3 hours via GitHub Actions, not a Vercel cron (Hobby is daily only)", () => {
+  it("runs every 3 hours via Vercel cron, with GitHub Actions limited to manual dispatch", () => {
     const cfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"));
     const cron = cfg.crons.find((c: { path: string }) => c.path === "/api/cron/calendar-reconcile");
-    expect(cron).toBeUndefined();
+    expect(cron).toEqual({ path: "/api/cron/calendar-reconcile", schedule: "5 */3 * * *" });
     const wf = fs.readFileSync(path.join(process.cwd(), ".github/workflows/calendar-reconcile.yml"), "utf8");
-    expect(wf).toMatch(/cron: '5 \*\/3 \* \* \*'/);
+    expect(wf).toContain("workflow_dispatch:");
+    expect(wf).not.toMatch(/^\s*schedule:/m);
     expect(wf).toContain("/api/cron/calendar-reconcile");
   });
 });
