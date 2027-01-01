@@ -88,6 +88,14 @@ export function phoenixMonthKey(at: Instant = new Date()): string {
   return phoenixDateKey(at).slice(0, 7);
 }
 
+/**
+ * Phoenix calendar year of an instant. Independent of the server or browser
+ * time zone, so SSR and hydration print the same copyright year.
+ */
+export function phoenixYear(at: Instant = new Date()): number {
+  return Number(phoenixDateKey(at).slice(0, 4));
+}
+
 /** "Oct 12" for a "YYYY-MM-DD" key (formatted in UTC so it never slips a day). */
 export function formatDateKey(dateKey: string, locale?: string | string[]): string {
   return new Date(`${dateKey}T12:00:00Z`).toLocaleDateString(locale ?? "en-US", {

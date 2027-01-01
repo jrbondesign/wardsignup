@@ -3,11 +3,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useBrand } from "@/components/BrandProvider";
+import { phoenixYear } from "@/lib/phoenix-time";
 import { isTipJarEnabled, supportPagePath } from "@/lib/tip-jar";
 
 export default function MarketingFooter() {
   const brand = useBrand();
-  const year = new Date().getFullYear();
+  const year = phoenixYear();
   const isWardBrand = brand.id === "wardsignup";
   const showSupport = isTipJarEnabled(brand);
 
