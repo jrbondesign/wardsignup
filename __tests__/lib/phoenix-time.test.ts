@@ -11,6 +11,7 @@ import {
   phoenixWeekKey,
   phoenixWeekStartUtc,
   phoenixWeekday,
+  phoenixYear,
 } from "@/lib/phoenix-time";
 
 describe("phoenix-time: days", () => {
@@ -70,6 +71,12 @@ describe("phoenix-time: Monday to Sunday weeks", () => {
   it("month key uses the Phoenix date", () => {
     expect(phoenixMonthKey("2026-10-01T06:00:00Z")).toBe("2026-09");
     expect(phoenixMonthKey("2026-10-01T07:00:00Z")).toBe("2026-10");
+  });
+  it("year stays on the Phoenix calendar across the UTC New Year boundary", () => {
+    // 6:12 PM Phoenix on Dec 31 2026 is already Jan 1 2027 in UTC.
+    expect(phoenixYear("2027-01-01T01:12:17.215Z")).toBe(2026);
+    expect(phoenixYear("2027-01-01T06:59:59.999Z")).toBe(2026);
+    expect(phoenixYear("2027-01-01T07:00:00.000Z")).toBe(2027);
   });
 });
 

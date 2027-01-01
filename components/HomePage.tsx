@@ -42,7 +42,6 @@ function UseCaseCheckIcon() {
 
 export default function Home() {
   const brand = useBrand();
-  const year = new Date().getFullYear();
   const homeUseCases = WARD_HOME_USE_CASES;
   const showSupport = isTipJarEnabled(brand);
 
